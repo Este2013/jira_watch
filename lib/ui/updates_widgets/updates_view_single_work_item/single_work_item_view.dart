@@ -40,6 +40,12 @@ class SingleJiraWorkItemView extends StatefulWidget {
 class _SingleJiraWorkItemViewState extends State<SingleJiraWorkItemView> with TickerProviderStateMixin, UiLoggy {
   late final TabController tabController;
 
+  /// Set by the "Refresh" menu action: a fresh fetch to show in place of
+  /// [widget.workItem], overriding the normal "fetch only if something looks
+  /// incomplete" check below — the whole point of asking for one is that the
+  /// cached data might be stale even though it is not missing anything.
+  Future<JiraWorkItemData>? _refreshedWorkItem;
+
   @override
   void initState() {
     tabController = TabController(
@@ -49,6 +55,26 @@ class _SingleJiraWorkItemViewState extends State<SingleJiraWorkItemView> with Ti
     );
 
     super.initState();
+  }
+
+  @override
+  void didUpdateWidget(SingleJiraWorkItemView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // A refresh belongs to the item it was asked for — reusing this State for
+    // a different one (a dialog recreated over a new key, say) must not go on
+    // showing a stale refetch of the one before it.
+    if (widget.workItem.key != oldWidget.workItem.key) _refreshedWorkItem = null;
+  }
+
+  void _refresh() {
+    final key = widget.workItem.key;
+    if (key == null) return;
+    setState(() {
+      _refreshedWorkItem = DataModel().jiraApi.workItem(key, expand: ['changelog']).then((value) {
+        if (value == null) throw Exception('Could not fetch $key from Jira.');
+        return JiraWorkItemData.fromJson({'data': value});
+      });
+    });
   }
 
   @override
@@ -71,20 +97,22 @@ class _SingleJiraWorkItemViewState extends State<SingleJiraWorkItemView> with Ti
         icon: Icon(Symbols.data_object),
       ),
     ];
-    Future<JiraWorkItemData>? fullWorkItemData;
-    if ([widget.workItem.changelog, widget.workItem.fields, widget.workItem.commentsData].any((e) => e == null)) {
-      loggy.info('Provided data for ${widget.workItem.key} is incomplete; fetching a full version online');
-      if (widget.workItem.key == null) return ErrorWidget("Can't work if the issue's key is null!!!");
-      fullWorkItemData = DataModel().jiraApi.workItem(widget.workItem.key!, expand: ['changelog']).then(
-        (value) {
-          // Surfaced through the FutureBuilder's error branch below; a null here
-          // means Jira refused the fetch, which JiraApi has already logged.
-          if (value == null) throw Exception('Could not fetch ${widget.workItem.key} from Jira.');
-          return JiraWorkItemData.fromJson({'data': value});
-        },
-      );
-    } else {
-      fullWorkItemData = Future.value(widget.workItem);
+    Future<JiraWorkItemData>? fullWorkItemData = _refreshedWorkItem;
+    if (fullWorkItemData == null) {
+      if ([widget.workItem.changelog, widget.workItem.fields, widget.workItem.commentsData].any((e) => e == null)) {
+        loggy.info('Provided data for ${widget.workItem.key} is incomplete; fetching a full version online');
+        if (widget.workItem.key == null) return ErrorWidget("Can't work if the issue's key is null!!!");
+        fullWorkItemData = DataModel().jiraApi.workItem(widget.workItem.key!, expand: ['changelog']).then(
+          (value) {
+            // Surfaced through the FutureBuilder's error branch below; a null here
+            // means Jira refused the fetch, which JiraApi has already logged.
+            if (value == null) throw Exception('Could not fetch ${widget.workItem.key} from Jira.');
+            return JiraWorkItemData.fromJson({'data': value});
+          },
+        );
+      } else {
+        fullWorkItemData = Future.value(widget.workItem);
+      }
     }
 
     return FutureBuilder(
@@ -174,6 +202,11 @@ class _SingleJiraWorkItemViewState extends State<SingleJiraWorkItemView> with Ti
                     actions: [
                       MenuAnchor(
                         menuChildren: [
+                          MenuItemButton(
+                            onPressed: _refresh,
+                            leadingIcon: const Icon(Symbols.refresh),
+                            child: const Text('Refresh'),
+                          ),
                           MenuItemButton(
                             onPressed: () => keepForLater(context),
                             leadingIcon: Transform.rotate(
