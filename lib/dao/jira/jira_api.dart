@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:jira_platform_api/api.dart' as jira;
 import 'package:jira_software_api/api.dart' as agile;
 import 'package:jira_watcher/dao/jira/jira_auth.dart';
+import 'package:jira_watcher/models/jira_field_editing.dart';
 import 'package:jira_watcher/models/jira_work_item_data.dart';
 import 'package:jira_watcher/models/settings_model.dart';
 import 'package:loggy/loggy.dart';
@@ -368,6 +369,101 @@ class JiraApi with GlobalLoggy {
     } on jira.ApiException catch (e) {
       loggy.warning('GET /field returned ${e.code}: ${e.message}');
       return const [];
+    }
+  }
+
+  // EDITING ///////////////////////////////////////////////////////////////////
+
+  /// Which of [key]'s fields the signed-in user may edit, and what each one
+  /// accepts. A field missing from here is not editable by them on this issue.
+  ///
+  /// Raw rather than the generated `getEditIssueMeta`: allowed values are
+  /// untyped objects whose keys differ by field type, which is exactly what
+  /// [EditableFieldMeta] reads.
+  Future<Map<String, EditableFieldMeta>?> editMeta(String key) async {
+    try {
+      final response = await issues.getEditIssueMetaWithHttpInfo(key);
+      if (response.statusCode != 200) {
+        loggy.warning('GET /issue/$key/editmeta returned ${response.statusCode}');
+        return null;
+      }
+      return parseEditMeta(_decode(response));
+    } on Object catch (e) {
+      loggy.warning('GET /issue/$key/editmeta failed: $e');
+      return null;
+    }
+  }
+
+  /// Sets [fields] on [key] — each entry as [encodeFieldValue] produced it.
+  ///
+  /// Raw rather than the generated `editIssue`: clearing a field means sending
+  /// `null` for it, and `IssueUpdateDetails.fields` is a `Map<String, Object>`
+  /// that cannot hold one.
+  Future<JiraWriteResult> editFields(String key, Map<String, Object?> fields, {Map<String, String> fieldNames = const {}}) => _write('PUT', '/rest/api/3/issue/${Uri.encodeComponent(key)}', {'fields': fields}, fieldNames: fieldNames);
+
+  /// The status changes [key] can make, with the fields each one's screen asks
+  /// for.
+  Future<List<JiraTransition>?> transitions(String key) async {
+    try {
+      final response = await issues.getTransitionsWithHttpInfo(key, expand: 'transitions.fields');
+      if (response.statusCode != 200) {
+        loggy.warning('GET /issue/$key/transitions returned ${response.statusCode}');
+        return null;
+      }
+      return parseTransitions(_decode(response));
+    } on Object catch (e) {
+      loggy.warning('GET /issue/$key/transitions failed: $e');
+      return null;
+    }
+  }
+
+  /// Moves [key] through [transitionId], filling in its screen's [fields].
+  Future<JiraWriteResult> transition(String key, String transitionId, {Map<String, Object?> fields = const {}, Map<String, String> fieldNames = const {}}) => _write(
+    'POST',
+    '/rest/api/3/issue/${Uri.encodeComponent(key)}/transitions',
+    {
+      'transition': {'id': transitionId},
+      if (fields.isNotEmpty) 'fields': fields,
+    },
+    fieldNames: fieldNames,
+  );
+
+  /// People matching [query], as raw user maps.
+  ///
+  /// With [assignableTo], only the ones who can be assigned that issue —
+  /// anyone else would be refused by the save anyway. Without it, any active
+  /// person on the site, for user-picker custom fields. Apps and bots are left
+  /// out either way: nobody means one of them when they search for a name.
+  Future<List<Map<String, dynamic>>> searchUsers(String query, {String? assignableTo}) async {
+    final api = jira.UserSearchApi(client);
+    try {
+      final response = assignableTo == null ? await api.findUsersWithHttpInfo(query: query, maxResults: 20) : await api.findAssignableUsersWithHttpInfo(query: query, issueKey: assignableTo, maxResults: 20);
+      if (response.statusCode != 200) {
+        loggy.warning('User search returned ${response.statusCode}');
+        return const [];
+      }
+      final users = jsonDecode(utf8.decode(response.bodyBytes));
+      return [
+        if (users is List)
+          for (final user in users)
+            if (user is Map && user['accountType'] != 'app' && user['active'] != false) user.cast<String, dynamic>(),
+      ];
+    } on Object catch (e) {
+      loggy.warning('User search failed: $e');
+      return const [];
+    }
+  }
+
+  /// A write whose JSON body is built here rather than by a generated model.
+  Future<JiraWriteResult> _write(String method, String path, Map<String, Object?> body, {Map<String, String> fieldNames = const {}}) async {
+    try {
+      final response = await client.invokeAPI(path, method, [], body, {}, {}, 'application/json');
+      if (response.statusCode >= 200 && response.statusCode < 300) return const JiraWriteResult.ok();
+      loggy.warning('$method $path returned ${response.statusCode}: ${response.body}');
+      return JiraWriteResult.failed(describeJiraError(utf8.decode(response.bodyBytes), statusCode: response.statusCode, fieldNames: fieldNames));
+    } on Object catch (e) {
+      loggy.warning('$method $path failed: $e');
+      return JiraWriteResult.failed('Could not reach Jira: $e');
     }
   }
 

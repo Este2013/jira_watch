@@ -30,6 +30,7 @@ import 'package:jira_watcher/models/details_layout_model.dart';
 import '../issue_ui_elements.dart';
 import 'details_layout_view.dart';
 import 'details_properties.dart';
+import 'field_editing/editable_field.dart';
 import 'single_work_item_view.dart';
 
 class JiraWorkItemDetailsView extends StatelessWidget {
@@ -58,8 +59,12 @@ class JiraWorkItemDetailsView extends StatelessWidget {
   }
 
   Widget _buildDetails(BuildContext context, List<DetailsProperty> properties, Map<String, jira.FieldDetails> metadata) {
-    bool labels = workItem.fields?['labels'] != null && workItem.fields!['labels'].isNotEmpty;
-    bool components = workItem.fields?['components'] != null && workItem.fields!['components'].isNotEmpty;
+    // Shown empty too while the reader asks to see empty properties — the
+    // same switch that reveals unset custom fields, and the way to add a
+    // ticket's first label.
+    final showEmpty = DetailsLayoutModel().showEmptyProperties.value;
+    bool labels = showEmpty || (workItem.fields?['labels'] != null && workItem.fields!['labels'].isNotEmpty);
+    bool components = showEmpty || (workItem.fields?['components'] != null && workItem.fields!['components'].isNotEmpty);
     return Padding(
       key: Key(workItem['key']),
       padding: const EdgeInsets.all(32.0),
@@ -86,19 +91,27 @@ class JiraWorkItemDetailsView extends StatelessWidget {
               children: [
                 if (labels)
                   Expanded(
-                    child: ListingTypeField(
-                      'Labels',
-                      icon: Icon(Symbols.label),
-                      itemList: workItem.fields?['labels'],
+                    child: EditableField(
+                      fieldId: 'labels',
+                      currentValue: workItem.fields?['labels'],
+                      child: ListingTypeField(
+                        'Labels',
+                        icon: Icon(Symbols.label),
+                        itemList: workItem.fields?['labels'],
+                      ),
                     ),
                   ),
                 if (components)
                   Expanded(
-                    child: ListingTypeField(
-                      'Components',
-                      icon: Icon(Symbols.extension),
-                      itemList: workItem.fields?['components'],
-                      itemToString: (item) => (item as Map)['name']!,
+                    child: EditableField(
+                      fieldId: 'components',
+                      currentValue: workItem.fields?['components'],
+                      child: ListingTypeField(
+                        'Components',
+                        icon: Icon(Symbols.extension),
+                        itemList: workItem.fields?['components'],
+                        itemToString: (item) => (item as Map)['name']!,
+                      ),
                     ),
                   ),
               ],
@@ -146,111 +159,115 @@ class PersonField extends StatelessWidget {
     );
 
     var hasPerson = workItem.fields?[field] != null;
-    return FutureBuilder(
-      future: isMe,
-      builder: (context, asyncSnapshot) {
-        return LabeledPopupTextField(
-          controller: TextEditingController(text: hasPerson ? (workItem.fields?[field]['displayName']) : 'Unnassigned'),
-          label: name,
-          readOnly: true,
-          showPopupOnFocus: true,
-          borderColor: (asyncSnapshot.data ?? false) ? null : Theme.of(context).colorScheme.outlineVariant,
-          prefixIcon: Padding(
-            padding: const EdgeInsets.only(top: 4, bottom: 4, left: 8),
-            child: hasPerson ? ClipOval(child: JiraAvatar(url: workItem.fields?[field]['avatarUrls']['48x48'])) : Icon(Symbols.account_circle),
-          ),
-          popupBuilder: hasPerson
-              ? (context, dismiss, controller) => Padding(
-                  padding: const EdgeInsets.all(8.0),
-                  child: SizedBox(
-                    width: 400,
-                    child: Padding(
-                      padding: const EdgeInsets.all(16.0),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        spacing: 8,
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            spacing: 8,
-                            children: [
-                              Spacer(),
-                              ClipRRect(
-                                borderRadius: BorderRadiusGeometry.circular(4),
-                                child: JiraAvatar(url: workItem.fields?[field]['avatarUrls']['48x48']),
-                              ),
-                              Text(workItem.fields?[field]['displayName'], style: Theme.of(context).textTheme.titleLarge),
-                              Expanded(
-                                child: Align(
-                                  alignment: AlignmentGeometry.centerEnd,
-                                  child: IconButton(
-                                    onPressed: () => Clipboard.setData(ClipboardData(text: workItem.fields?[field]['displayName'])),
-                                    icon: Icon(Symbols.content_copy),
-                                    visualDensity: VisualDensity.compact,
-                                    iconSize: 16,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          Divider(),
-                          if (workItem.fields?[field]?['emailAddress'] != null)
+    return EditableField(
+      fieldId: field,
+      currentValue: workItem.fields?[field],
+      child: FutureBuilder(
+        future: isMe,
+        builder: (context, asyncSnapshot) {
+          return LabeledPopupTextField(
+            controller: TextEditingController(text: hasPerson ? (workItem.fields?[field]['displayName']) : 'Unnassigned'),
+            label: name,
+            readOnly: true,
+            showPopupOnFocus: true,
+            borderColor: (asyncSnapshot.data ?? false) ? null : Theme.of(context).colorScheme.outlineVariant,
+            prefixIcon: Padding(
+              padding: const EdgeInsets.only(top: 4, bottom: 4, left: 8),
+              child: hasPerson ? ClipOval(child: JiraAvatar(url: workItem.fields?[field]['avatarUrls']['48x48'])) : Icon(Symbols.account_circle),
+            ),
+            popupBuilder: hasPerson
+                ? (context, dismiss, controller) => Padding(
+                    padding: const EdgeInsets.all(8.0),
+                    child: SizedBox(
+                      width: 400,
+                      child: Padding(
+                        padding: const EdgeInsets.all(16.0),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          spacing: 8,
+                          children: [
                             Row(
                               mainAxisAlignment: MainAxisAlignment.center,
                               spacing: 8,
                               children: [
-                                Icon(Symbols.email),
-                                Text(workItem.fields?[field]['emailAddress']),
+                                Spacer(),
+                                ClipRRect(
+                                  borderRadius: BorderRadiusGeometry.circular(4),
+                                  child: JiraAvatar(url: workItem.fields?[field]['avatarUrls']['48x48']),
+                                ),
+                                Text(workItem.fields?[field]['displayName'], style: Theme.of(context).textTheme.titleLarge),
+                                Expanded(
+                                  child: Align(
+                                    alignment: AlignmentGeometry.centerEnd,
+                                    child: IconButton(
+                                      onPressed: () => Clipboard.setData(ClipboardData(text: workItem.fields?[field]['displayName'])),
+                                      icon: Icon(Symbols.content_copy),
+                                      visualDensity: VisualDensity.compact,
+                                      iconSize: 16,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            Divider(),
+                            if (workItem.fields?[field]?['emailAddress'] != null)
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                spacing: 8,
+                                children: [
+                                  Icon(Symbols.email),
+                                  Text(workItem.fields?[field]['emailAddress']),
+                                  IconButton(
+                                    onPressed: () => Clipboard.setData(ClipboardData(text: workItem.fields?[field]['emailAddress'])),
+                                    icon: Icon(Symbols.content_copy),
+                                    visualDensity: VisualDensity.compact,
+                                    iconSize: 16,
+                                  ),
+                                ],
+                              ),
+                            if (workItem.fields?[field]?['timeZone'] != null)
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                spacing: 8,
+                                children: [
+                                  Icon(Symbols.schedule),
+                                  Text(workItem.fields?[field]['timeZone']),
+                                ],
+                              ),
+
+                            if (workItem.fields?[field]?['active'] != null)
+                              Text(
+                                '${workItem.fields?[field]?['active'] ? "🟢" : "🔴"} This account is ${workItem.fields?[field]?['active'] ? '' : 'in'}active',
+                                style: TextStyle(color: Theme.of(context).hintColor),
+                              ),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              spacing: 8,
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    'ID #${workItem.fields?[field]['accountId']}',
+                                    style: TextStyle(color: Theme.of(context).hintColor),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
                                 IconButton(
-                                  onPressed: () => Clipboard.setData(ClipboardData(text: workItem.fields?[field]['emailAddress'])),
+                                  onPressed: () => Clipboard.setData(ClipboardData(text: workItem.fields?[field]['accountId'])),
                                   icon: Icon(Symbols.content_copy),
                                   visualDensity: VisualDensity.compact,
                                   iconSize: 16,
                                 ),
                               ],
                             ),
-                          if (workItem.fields?[field]?['timeZone'] != null)
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              spacing: 8,
-                              children: [
-                                Icon(Symbols.schedule),
-                                Text(workItem.fields?[field]['timeZone']),
-                              ],
-                            ),
-
-                          if (workItem.fields?[field]?['active'] != null)
-                            Text(
-                              '${workItem.fields?[field]?['active'] ? "🟢" : "🔴"} This account is ${workItem.fields?[field]?['active'] ? '' : 'in'}active',
-                              style: TextStyle(color: Theme.of(context).hintColor),
-                            ),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            spacing: 8,
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  'ID #${workItem.fields?[field]['accountId']}',
-                                  style: TextStyle(color: Theme.of(context).hintColor),
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                              IconButton(
-                                onPressed: () => Clipboard.setData(ClipboardData(text: workItem.fields?[field]['accountId'])),
-                                icon: Icon(Symbols.content_copy),
-                                visualDensity: VisualDensity.compact,
-                                iconSize: 16,
-                              ),
-                            ],
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                )
-              : null,
-        );
-      },
+                  )
+                : null,
+          );
+        },
+      ),
     );
   }
 }
@@ -267,42 +284,46 @@ class PriorityField extends StatelessWidget {
   Widget build(BuildContext context) {
     String field = 'priority';
     var hasField = workItem.fields?[field] != null;
-    return LabeledPopupTextField(
-      controller: TextEditingController(text: hasField ? (workItem.fields?[field]['name']) : 'None'),
-      label: 'Priority',
-      readOnly: true,
-      showPopupOnFocus: true,
-      borderColor: Theme.of(context).colorScheme.outlineVariant,
-      prefixIcon: Padding(
-        padding: const EdgeInsets.only(top: 8, bottom: 8, left: 8),
-        child: hasField ? ClipOval(child: JiraAvatar(url: workItem.fields?[field]['iconUrl'])) : Icon(Symbols.block),
-      ),
-      popupBuilder: (context, dismiss, controller) => Padding(
-        padding: const EdgeInsets.all(8.0),
-        child: SizedBox(
-          width: 400,
-          child: Padding(
-            padding: const EdgeInsets.all(16.0),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              // mainAxisAlignment: MainAxisAlignment.spaceAround,
-              spacing: 8,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  spacing: 8,
-                  children: [
-                    JiraAvatar(url: workItem.fields?[field]['iconUrl']),
-                    Text(workItem.fields?[field]['name'], style: Theme.of(context).textTheme.titleLarge),
-                  ],
-                ),
-                Divider(),
-                if (workItem.fields?[field]?['description'] != null) Text(workItem.fields?[field]['description']),
-                Text(
-                  'ID #${workItem.fields?[field]['id']}',
-                  style: TextStyle(color: Theme.of(context).hintColor),
-                ),
-              ],
+    return EditableField(
+      fieldId: field,
+      currentValue: workItem.fields?[field],
+      child: LabeledPopupTextField(
+        controller: TextEditingController(text: hasField ? (workItem.fields?[field]['name']) : 'None'),
+        label: 'Priority',
+        readOnly: true,
+        showPopupOnFocus: true,
+        borderColor: Theme.of(context).colorScheme.outlineVariant,
+        prefixIcon: Padding(
+          padding: const EdgeInsets.only(top: 8, bottom: 8, left: 8),
+          child: hasField ? ClipOval(child: JiraAvatar(url: workItem.fields?[field]['iconUrl'])) : Icon(Symbols.block),
+        ),
+        popupBuilder: (context, dismiss, controller) => Padding(
+          padding: const EdgeInsets.all(8.0),
+          child: SizedBox(
+            width: 400,
+            child: Padding(
+              padding: const EdgeInsets.all(16.0),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                // mainAxisAlignment: MainAxisAlignment.spaceAround,
+                spacing: 8,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    spacing: 8,
+                    children: [
+                      JiraAvatar(url: workItem.fields?[field]['iconUrl']),
+                      Text(workItem.fields?[field]['name'], style: Theme.of(context).textTheme.titleLarge),
+                    ],
+                  ),
+                  Divider(),
+                  if (workItem.fields?[field]?['description'] != null) Text(workItem.fields?[field]['description']),
+                  Text(
+                    'ID #${workItem.fields?[field]['id']}',
+                    style: TextStyle(color: Theme.of(context).hintColor),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -1122,12 +1143,16 @@ class VersionsField extends StatelessWidget {
   final Widget? icon;
 
   @override
-  Widget build(BuildContext context) => ListingTypeField(
-    name,
-    icon: icon,
-    itemList: versionList(),
-    itemToString: (item) => item['name'],
-    itemToTooltip: (item) => item['description'],
+  Widget build(BuildContext context) => EditableField(
+    fieldId: property,
+    currentValue: workItem.fields?[property],
+    child: ListingTypeField(
+      name,
+      icon: icon,
+      itemList: versionList(),
+      itemToString: (item) => item['name'],
+      itemToTooltip: (item) => item['description'],
+    ),
   );
 
   List<dynamic>? versionList() {

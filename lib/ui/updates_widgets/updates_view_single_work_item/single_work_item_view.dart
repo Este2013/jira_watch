@@ -7,6 +7,7 @@ import 'package:jira_watcher/models/jira_work_item_data.dart';
 import 'package:jira_watcher/dao/jira/jira_auth.dart';
 import 'package:jira_watcher/dao/jira/jira_api.dart';
 import 'package:jira_watcher/models/data_model.dart';
+import 'package:jira_watcher/models/jira_field_editing.dart';
 import 'package:jira_watcher/models/work_item_tabs_model.dart';
 import 'package:jira_watcher/ui/home.dart';
 import 'package:jira_watcher/ui/to_do_widgets/to_do_main.dart';
@@ -21,6 +22,9 @@ import 'package:url_launcher/url_launcher.dart';
 // ignore: unused_import
 import '../../utils/under_constuction_notice.dart';
 import 'custom_fields_view.dart';
+import 'field_editing/editable_field.dart';
+import 'field_editing/status_transition_button.dart';
+import 'field_editing/work_item_edit_scope.dart';
 import 'work_item_comments_view.dart';
 import 'work_item_details_view.dart';
 
@@ -46,6 +50,12 @@ class _SingleJiraWorkItemViewState extends State<SingleJiraWorkItemView> with Ti
   /// cached data might be stale even though it is not missing anything.
   Future<JiraWorkItemData>? _refreshedWorkItem;
 
+  /// Which fields the signed-in user may edit here. Fetched with the view and
+  /// again with every refresh — a save can change what is editable next.
+  Future<Map<String, EditableFieldMeta>?>? _editMeta;
+
+  Future<Map<String, EditableFieldMeta>?> _editMetaFor(String key) => _editMeta ??= DataModel().jiraApi.editMeta(key);
+
   @override
   void initState() {
     tabController = TabController(
@@ -63,7 +73,10 @@ class _SingleJiraWorkItemViewState extends State<SingleJiraWorkItemView> with Ti
     // A refresh belongs to the item it was asked for — reusing this State for
     // a different one (a dialog recreated over a new key, say) must not go on
     // showing a stale refetch of the one before it.
-    if (widget.workItem.key != oldWidget.workItem.key) _refreshedWorkItem = null;
+    if (widget.workItem.key != oldWidget.workItem.key) {
+      _refreshedWorkItem = null;
+      _editMeta = null;
+    }
   }
 
   void _refresh() {
@@ -74,6 +87,7 @@ class _SingleJiraWorkItemViewState extends State<SingleJiraWorkItemView> with Ti
         if (value == null) throw Exception('Could not fetch $key from Jira.');
         return JiraWorkItemData.fromJson({'data': value});
       });
+      _editMeta = DataModel().jiraApi.editMeta(key);
     });
   }
 
@@ -145,108 +159,132 @@ class _SingleJiraWorkItemViewState extends State<SingleJiraWorkItemView> with Ti
               final isTitleTruncated = titleLineMetrics.length > 2;
               final titleText = Text(summary, style: titleStyle, maxLines: 2, overflow: TextOverflow.ellipsis);
 
-              return DefaultTabController(
-                length: tabs.length,
+              // FutureBuilder keeps the previous issue while a refresh is in
+              // flight, so a save never blanks the view — this only marks that
+              // what is on screen is about to be replaced.
+              final isRefreshing = asyncSnapshot.connectionState == ConnectionState.waiting;
 
-                child: Scaffold(
-                  backgroundColor: widget.isPartOfDialog ? Colors.transparent : null,
-                  appBar: AppBar(
+              return WorkItemEditScope(
+                issueKey: workItem.key ?? widget.workItem.key!,
+                editMeta: _editMetaFor(workItem.key ?? widget.workItem.key!),
+                onSaved: _refresh,
+                child: DefaultTabController(
+                  length: tabs.length,
+
+                  child: Scaffold(
                     backgroundColor: widget.isPartOfDialog ? Colors.transparent : null,
-                    // Tall enough for a one-line title as before; grows by
-                    // exactly one more line's height when the summary needs
-                    // a second one, rather than letting it clip.
-                    toolbarHeight: kToolbarHeight + 10 + (titleLineMetrics.length.clamp(1, 2) - 1) * titleLineHeight,
-                    title: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        DefaultTextStyle(
-                          style: Theme.of(context).textTheme.bodyMedium ?? TextStyle(),
-                          child: Row(
-                            children: [
-                              // Present only inside a work item tab, which is
-                              // the one place "back" and "forward" mean
-                              // anything — a dialog or an inline preview has
-                              // no history of its own to step through.
-                              if (IssueNavigationScope.maybeOf(context) case final scope? when scope.hasHistory) ...[
-                                IconButton(
-                                  tooltip: 'Back',
-                                  icon: const Icon(Symbols.arrow_back),
-                                  iconSize: 18,
-                                  visualDensity: VisualDensity.compact,
-                                  padding: EdgeInsets.zero,
-                                  constraints: const BoxConstraints(),
-                                  onPressed: scope.onBack,
-                                ),
-                                const SizedBox(width: 4),
-                                IconButton(
-                                  tooltip: 'Forward',
-                                  icon: const Icon(Symbols.arrow_forward),
-                                  iconSize: 18,
-                                  visualDensity: VisualDensity.compact,
-                                  padding: EdgeInsets.zero,
-                                  constraints: const BoxConstraints(),
-                                  onPressed: scope.onForward,
-                                ),
-                                const SizedBox(width: 8),
-                              ],
-                              WorkItemLinkWithParentsRow(workItem),
+                    appBar: AppBar(
+                      backgroundColor: widget.isPartOfDialog ? Colors.transparent : null,
+                      // Tall enough for a one-line title as before; grows by
+                      // exactly one more line's height when the summary needs
+                      // a second one, rather than letting it clip.
+                      toolbarHeight: kToolbarHeight + 10 + (titleLineMetrics.length.clamp(1, 2) - 1) * titleLineHeight,
+                      title: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          DefaultTextStyle(
+                            style: Theme.of(context).textTheme.bodyMedium ?? TextStyle(),
+                            child: Row(
+                              children: [
+                                // Present only inside a work item tab, which is
+                                // the one place "back" and "forward" mean
+                                // anything — a dialog or an inline preview has
+                                // no history of its own to step through.
+                                if (IssueNavigationScope.maybeOf(context) case final scope? when scope.hasHistory) ...[
+                                  IconButton(
+                                    tooltip: 'Back',
+                                    icon: const Icon(Symbols.arrow_back),
+                                    iconSize: 18,
+                                    visualDensity: VisualDensity.compact,
+                                    padding: EdgeInsets.zero,
+                                    constraints: const BoxConstraints(),
+                                    onPressed: scope.onBack,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  IconButton(
+                                    tooltip: 'Forward',
+                                    icon: const Icon(Symbols.arrow_forward),
+                                    iconSize: 18,
+                                    visualDensity: VisualDensity.compact,
+                                    padding: EdgeInsets.zero,
+                                    constraints: const BoxConstraints(),
+                                    onPressed: scope.onForward,
+                                  ),
+                                  const SizedBox(width: 8),
+                                ],
+                                WorkItemLinkWithParentsRow(workItem),
 
-                              JiraWorkItemStatusIndicator(issue: workItem),
+                                StatusTransitionButton(child: JiraWorkItemStatusIndicator(issue: workItem)),
+                              ],
+                            ),
+                          ),
+                          EditableField(
+                            fieldId: 'summary',
+                            currentValue: workItem['fields']['summary'],
+                            panelWidth: 480,
+                            child: isTitleTruncated ? Tooltip(message: summary, child: titleText) : titleText,
+                          ),
+                        ],
+                      ),
+                      actionsPadding: EdgeInsets.only(right: 8),
+                      actions: [
+                        MenuAnchor(
+                          menuChildren: [
+                            MenuItemButton(
+                              onPressed: _refresh,
+                              leadingIcon: const Icon(Symbols.refresh),
+                              child: const Text('Refresh'),
+                            ),
+                            MenuItemButton(
+                              onPressed: () => keepForLater(context),
+                              leadingIcon: Transform.rotate(
+                                angle: pi / 4,
+                                child: const Icon(Symbols.push_pin),
+                              ),
+                              child: const Text('Pin'),
+                            ),
+                            MenuItemButton(
+                              onPressed: () => addToTasks(context),
+                              leadingIcon: const Icon(Symbols.assignment_add),
+                              child: AddToTasksLabel(workItem: widget.workItem),
+                            ),
+                            MenuItemButton(
+                              onPressed: () => viewInBrowser(context),
+                              leadingIcon: const Icon(Symbols.open_in_browser),
+                              child: const Text('View in browser'),
+                            ),
+                          ],
+                          builder: (context, controller, child) {
+                            return IconButton(
+                              icon: const Icon(Symbols.more_vert),
+                              onPressed: () {
+                                controller.isOpen ? controller.close() : controller.open();
+                              },
+                            );
+                          },
+                        ),
+                      ],
+                      bottom: TabBar(tabs: tabs, controller: tabController),
+                    ),
+                    body: Column(
+                      children: [
+                        // Always two pixels tall, filled only while refreshing,
+                        // so the tabs below do not jump as it comes and goes.
+                        SizedBox(height: 2, child: isRefreshing ? const LinearProgressIndicator(minHeight: 2) : null),
+                        Expanded(
+                          child: TabBarView(
+                            controller: tabController,
+                            physics: NeverScrollableScrollPhysics(),
+                            children: [
+                              HistoryPage(workItem: workItem),
+                              CommentsPage(workItem: workItem),
+                              JiraWorkItemDetailsView(workItem: workItem),
+                              AdvancedDataView(workItem: workItem),
                             ],
                           ),
                         ),
-                        isTitleTruncated ? Tooltip(message: summary, child: titleText) : titleText,
                       ],
                     ),
-                    actionsPadding: EdgeInsets.only(right: 8),
-                    actions: [
-                      MenuAnchor(
-                        menuChildren: [
-                          MenuItemButton(
-                            onPressed: _refresh,
-                            leadingIcon: const Icon(Symbols.refresh),
-                            child: const Text('Refresh'),
-                          ),
-                          MenuItemButton(
-                            onPressed: () => keepForLater(context),
-                            leadingIcon: Transform.rotate(
-                              angle: pi / 4,
-                              child: const Icon(Symbols.push_pin),
-                            ),
-                            child: const Text('Pin'),
-                          ),
-                          MenuItemButton(
-                            onPressed: () => addToTasks(context),
-                            leadingIcon: const Icon(Symbols.assignment_add),
-                            child: AddToTasksLabel(workItem: widget.workItem),
-                          ),
-                          MenuItemButton(
-                            onPressed: () => viewInBrowser(context),
-                            leadingIcon: const Icon(Symbols.open_in_browser),
-                            child: const Text('View in browser'),
-                          ),
-                        ],
-                        builder: (context, controller, child) {
-                          return IconButton(
-                            icon: const Icon(Symbols.more_vert),
-                            onPressed: () {
-                              controller.isOpen ? controller.close() : controller.open();
-                            },
-                          );
-                        },
-                      ),
-                    ],
-                    bottom: TabBar(tabs: tabs, controller: tabController),
-                  ),
-                  body: TabBarView(
-                    controller: tabController,
-                    physics: NeverScrollableScrollPhysics(),
-                    children: [
-                      HistoryPage(workItem: workItem),
-                      CommentsPage(workItem: workItem),
-                      JiraWorkItemDetailsView(workItem: workItem),
-                      AdvancedDataView(workItem: workItem),
-                    ],
                   ),
                 ),
               );

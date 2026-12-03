@@ -5,6 +5,7 @@ import 'package:jira_watcher/models/jira_work_item_data.dart';
 
 import 'custom_fields_view.dart';
 import 'development_field_view.dart';
+import 'field_editing/editable_field.dart';
 import 'work_item_details_view.dart';
 
 typedef DetailsPropertyBuilder = Widget Function(BuildContext context, {required bool collapsed});
@@ -163,8 +164,7 @@ List<DetailsProperty> _customFieldProperties(JiraWorkItemData workItem, Map<Stri
         hasValue: hasValue,
         isLocked: kind == CustomFieldRenderKind.development,
         build: (context, {required collapsed}) {
-          if (!hasValue) return _EmptyProperty(name: name);
-          if (kind == CustomFieldRenderKind.development) {
+          if (kind == CustomFieldRenderKind.development && hasValue) {
             return DevelopmentFieldCard(
               label: name,
               summary: DevelopmentFieldSummary.parse(value as String)!,
@@ -172,12 +172,21 @@ List<DetailsProperty> _customFieldProperties(JiraWorkItemData workItem, Map<Stri
               startCollapsed: collapsed,
             );
           }
-          return CustomFieldValue(
+          // Editable whether set or not: an unset field shown here is one the
+          // reader can fill in. Stays read-only wherever the edit metadata
+          // says otherwise, rich text and app-specific types included.
+          return EditableField(
             fieldId: fieldId,
-            value: value,
-            metadata: fieldMetadata,
-            attachments: attachments,
-            startCollapsed: collapsed,
+            currentValue: value,
+            child: hasValue
+                ? CustomFieldValue(
+                    fieldId: fieldId,
+                    value: value,
+                    metadata: fieldMetadata,
+                    attachments: attachments,
+                    startCollapsed: collapsed,
+                  )
+                : _EmptyProperty(name: name),
           );
         },
       ),
