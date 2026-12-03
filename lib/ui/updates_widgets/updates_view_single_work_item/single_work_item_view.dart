@@ -93,13 +93,15 @@ class _SingleJiraWorkItemViewState extends State<SingleJiraWorkItemView> with Ti
 
   @override
   Widget build(BuildContext context) {
-    final tabs = [
+    // From the issue as fetched, not as handed in: a comment added or deleted
+    // from here has to change the count without reopening the view.
+    List<Tab> tabsFor(JiraWorkItemData item) => [
       Tab(
         text: 'History',
         icon: Icon(Symbols.history),
       ),
       Tab(
-        text: 'Comments (${widget.workItem.commentsData?['comments']?.length ?? 0})',
+        text: 'Comments (${item.commentsData?['comments']?.length ?? 0})',
         icon: Icon(Symbols.chat_bubble),
       ),
       Tab(
@@ -169,7 +171,7 @@ class _SingleJiraWorkItemViewState extends State<SingleJiraWorkItemView> with Ti
                 editMeta: _editMetaFor(workItem.key ?? widget.workItem.key!),
                 onSaved: _refresh,
                 child: DefaultTabController(
-                  length: tabs.length,
+                  length: 4,
 
                   child: Scaffold(
                     backgroundColor: widget.isPartOfDialog ? Colors.transparent : null,
@@ -264,7 +266,7 @@ class _SingleJiraWorkItemViewState extends State<SingleJiraWorkItemView> with Ti
                           },
                         ),
                       ],
-                      bottom: TabBar(tabs: tabs, controller: tabController),
+                      bottom: TabBar(tabs: tabsFor(workItem), controller: tabController),
                     ),
                     body: Column(
                       children: [

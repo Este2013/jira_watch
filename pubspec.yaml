@@ -59,6 +59,7 @@ dependencies:
     path: packages/jira_software_api
   confluence_api:
     path: packages/confluence_api
+  super_editor: ^0.3.0-dev.52
 
 dev_dependencies:
   flutter_test:

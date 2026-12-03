@@ -39,6 +39,19 @@ class WorkItemEditScope extends InheritedWidget {
     return result;
   }
 
+  /// Adds a comment to this issue — [body] an ADF document.
+  Future<JiraWriteResult> addComment(Map<String, dynamic> body) => _refreshingAfter(DataModel().jiraApi.addComment(issueKey, body));
+
+  Future<JiraWriteResult> updateComment(String commentId, Map<String, dynamic> body) => _refreshingAfter(DataModel().jiraApi.updateComment(issueKey, commentId, body));
+
+  Future<JiraWriteResult> deleteComment(String commentId) => _refreshingAfter(DataModel().jiraApi.deleteComment(issueKey, commentId));
+
+  Future<JiraWriteResult> _refreshingAfter(Future<JiraWriteResult> write) async {
+    final result = await write;
+    if (result.isOk) onSaved();
+    return result;
+  }
+
   @override
   bool updateShouldNotify(WorkItemEditScope oldWidget) => issueKey != oldWidget.issueKey || editMeta != oldWidget.editMeta || onSaved != oldWidget.onSaved;
 }

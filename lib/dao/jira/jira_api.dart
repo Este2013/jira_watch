@@ -454,8 +454,20 @@ class JiraApi with GlobalLoggy {
     }
   }
 
+  /// Adds a comment to [key], [body] being an ADF document.
+  ///
+  /// Raw, like the other writes: `Comment.body` is untyped in the spec, and the
+  /// generated model would round-trip a document through `Object?` anyway.
+  Future<JiraWriteResult> addComment(String key, Map<String, dynamic> body) => _write('POST', '/rest/api/3/issue/${Uri.encodeComponent(key)}/comment', {'body': body});
+
+  /// Replaces the body of comment [commentId] on [key].
+  Future<JiraWriteResult> updateComment(String key, String commentId, Map<String, dynamic> body) =>
+      _write('PUT', '/rest/api/3/issue/${Uri.encodeComponent(key)}/comment/${Uri.encodeComponent(commentId)}', {'body': body});
+
+  Future<JiraWriteResult> deleteComment(String key, String commentId) => _write('DELETE', '/rest/api/3/issue/${Uri.encodeComponent(key)}/comment/${Uri.encodeComponent(commentId)}', null);
+
   /// A write whose JSON body is built here rather than by a generated model.
-  Future<JiraWriteResult> _write(String method, String path, Map<String, Object?> body, {Map<String, String> fieldNames = const {}}) async {
+  Future<JiraWriteResult> _write(String method, String path, Map<String, Object?>? body, {Map<String, String> fieldNames = const {}}) async {
     try {
       final response = await client.invokeAPI(path, method, [], body, {}, {}, 'application/json');
       if (response.statusCode >= 200 && response.statusCode < 300) return const JiraWriteResult.ok();
