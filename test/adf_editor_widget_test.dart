@@ -162,6 +162,37 @@ void main() {
     ]);
   });
 
+  testWidgets('task items show as checkboxes, not placeholders, and ticking one is saved', (tester) async {
+    final controller = AdfEditorController(
+      initial: doc([
+        {
+          'type': 'taskList',
+          'attrs': {'localId': 'l1'},
+          'content': [
+            {
+              'type': 'taskItem',
+              'attrs': {'localId': 't1', 'state': 'TODO'},
+              'content': [
+                {'type': 'text', 'text': 'Write the test'},
+              ],
+            },
+          ],
+        },
+      ]),
+    );
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(host(controller));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(TaskComponent), findsOneWidget);
+    expect(find.byType(Checkbox), findsOneWidget);
+
+    await tester.tap(find.byType(Checkbox));
+    await tester.pumpAndSettle();
+    final item = ((controller.toAdf()['content'] as List).first as Map)['content'][0] as Map;
+    expect(item['attrs']['state'], 'DONE');
+  });
+
   testWidgets('an empty editor is blank, shows its hint, and stops being blank once typed in', (tester) async {
     final controller = AdfEditorController();
     addTearDown(controller.dispose);

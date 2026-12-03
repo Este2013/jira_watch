@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:jira_watcher/ui/utils/widgets/edit_field_button.dart';
 import 'package:flutter/services.dart';
 
 typedef PopupBuilder =
@@ -245,7 +246,8 @@ class _LabeledPopupTextFieldState extends State<LabeledPopupTextField> {
             filled: widget.fillColor != null,
             fillColor: widget.fillColor,
             prefixIcon: widget.prefixIcon,
-            suffixIcon: widget.suffixIcon,
+            // Where an EditableField around this field puts its edit button.
+            suffixIcon: widget.suffixIcon ?? EditFieldButton.maybeOf(context),
             contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
             enabledBorder: baseBorder,
             focusedBorder: baseBorder.copyWith(

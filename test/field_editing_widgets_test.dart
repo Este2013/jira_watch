@@ -7,6 +7,8 @@ import 'package:jira_watcher/ui/updates_widgets/updates_view_single_work_item/fi
 import 'package:jira_watcher/ui/updates_widgets/updates_view_single_work_item/field_editing/field_value_editor.dart';
 import 'package:jira_watcher/ui/updates_widgets/updates_view_single_work_item/field_editing/rich_text_drafts.dart';
 import 'package:jira_watcher/ui/updates_widgets/updates_view_single_work_item/field_editing/work_item_edit_scope.dart';
+import 'package:jira_watcher/ui/updates_widgets/updates_view_single_work_item/work_item_details_view.dart';
+import 'package:jira_watcher/ui/utils/labelled_text_presenter.dart';
 
 // The user and label editors are left out: both search Jira as soon as they
 // appear, and there is no site to search here.
@@ -239,6 +241,100 @@ void main() {
       await tester.pump();
       final save = tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Save'));
       expect(save.onPressed, isNull);
+    });
+  });
+
+  group('an edit button placed by the field itself', () {
+    Future<Map<String, EditableFieldMeta>?> editMeta() => Future.value({
+      'components': const EditableFieldMeta(
+        id: 'components',
+        name: 'Components',
+        schemaType: 'array',
+        schemaItems: 'component',
+        operations: ['set'],
+        allowedValues: [
+          {'id': '1', 'name': 'Camera'},
+        ],
+      ),
+      'priority': const EditableFieldMeta(
+        id: 'priority',
+        name: 'Priority',
+        schemaType: 'priority',
+        schemaSystem: 'priority',
+        operations: ['set'],
+        allowedValues: [
+          {'id': '3', 'name': 'Medium'},
+        ],
+      ),
+    });
+
+    Widget host(Widget field) => MaterialApp(
+      home: Scaffold(
+        body: Padding(
+          padding: const EdgeInsets.all(40),
+          child: WorkItemEditScope(issueKey: 'K-1', editMeta: editMeta(), onSaved: () {}, drafts: RichTextDrafts(), child: field),
+        ),
+      ),
+    );
+
+    double opacityOf(WidgetTester tester, String tooltip) => tester.widget<AnimatedOpacity>(find.ancestor(of: find.byTooltip(tooltip), matching: find.byType(AnimatedOpacity))).opacity;
+
+    Future<TestGesture> hover(WidgetTester tester, Finder target) async {
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(tester.getCenter(target));
+      await tester.pumpAndSettle();
+      return mouse;
+    }
+
+    testWidgets('sits inside the card, and fades in while the card is hovered', (tester) async {
+      await tester.pumpWidget(
+        host(
+          const EditableField(
+            inlineButton: true,
+            fieldId: 'components',
+            currentValue: [],
+            child: ListingTypeField('Components', itemList: []),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.descendant(of: find.byType(Card), matching: find.byTooltip('Edit Components')), findsOneWidget);
+      expect(opacityOf(tester, 'Edit Components'), 0);
+
+      final mouse = await hover(tester, find.text('None'));
+      expect(opacityOf(tester, 'Edit Components'), 1);
+
+      await mouse.moveTo(const Offset(1, 1));
+      await tester.pumpAndSettle();
+      expect(opacityOf(tester, 'Edit Components'), 0);
+    });
+
+    testWidgets('in a text field, opens the editor and not the popup of the field itself', (tester) async {
+      await tester.pumpWidget(
+        host(
+          EditableField(
+            inlineButton: true,
+            fieldId: 'priority',
+            currentValue: const {'id': '3', 'name': 'Medium'},
+            child: LabeledPopupTextField(
+              label: 'Priority',
+              controller: TextEditingController(text: 'Medium'),
+              readOnly: true,
+              showPopupOnFocus: true,
+              popupBuilder: (context, dismiss, controller) => const Text('About this priority'),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await hover(tester, find.text('Medium'));
+      await tester.tap(find.byTooltip('Edit Priority'));
+      await tester.pumpAndSettle();
+      expect(find.text('Save'), findsOneWidget, reason: 'the editor opened');
+      expect(find.text('About this priority'), findsNothing);
     });
   });
 }

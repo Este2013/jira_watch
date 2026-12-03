@@ -182,7 +182,11 @@ class _AdfEditorState extends State<AdfEditor> {
                             autofocus: widget.autofocus,
                             stylesheet: adfEditorStylesheet(theme),
                             selectionStyle: SelectionStyles(selectionColor: theme.colorScheme.primary.withAlpha(70)),
-                            componentBuilders: [AdfBlockComponentBuilder(attachments: widget.attachments), ...defaultComponentBuilders],
+                            // Tasks are not among super_editor's defaults (their
+                            // checkbox needs the editor to tick itself), and
+                            // without a builder of their own they fell through
+                            // to its "unknown component" placeholder.
+                            componentBuilders: [AdfBlockComponentBuilder(attachments: widget.attachments), TaskComponentBuilder(controller.editor), ...defaultComponentBuilders],
                             keyboardActions: [if (widget.onSubmit != null) _submitOnCtrlEnter, ...defaultKeyboardActions],
                             documentOverlayBuilders: [
                               DefaultCaretOverlayBuilder(caretStyle: CaretStyle(color: theme.colorScheme.primary, width: 2)),

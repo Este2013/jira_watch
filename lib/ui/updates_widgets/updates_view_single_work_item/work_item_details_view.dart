@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'package:charset/charset.dart';
 import 'package:fading_edge_scrollview/fading_edge_scrollview.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
@@ -32,6 +31,7 @@ import 'details_layout_view.dart';
 import 'details_properties.dart';
 import 'field_editing/editable_field.dart';
 import 'field_editing/rich_text_field_panel.dart';
+import 'field_editing/work_item_edit_scope.dart';
 import 'single_work_item_view.dart';
 
 class JiraWorkItemDetailsView extends StatelessWidget {
@@ -103,6 +103,7 @@ class JiraWorkItemDetailsView extends StatelessWidget {
                 if (labels)
                   Expanded(
                     child: EditableField(
+                      inlineButton: true,
                       fieldId: 'labels',
                       currentValue: workItem.fields?['labels'],
                       child: ListingTypeField(
@@ -115,6 +116,7 @@ class JiraWorkItemDetailsView extends StatelessWidget {
                 if (components)
                   Expanded(
                     child: EditableField(
+                      inlineButton: true,
                       fieldId: 'components',
                       currentValue: workItem.fields?['components'],
                       child: ListingTypeField(
@@ -175,6 +177,7 @@ class PersonField extends StatelessWidget {
 
     var hasPerson = workItem.fields?[field] != null;
     return EditableField(
+      inlineButton: true,
       fieldId: field,
       currentValue: workItem.fields?[field],
       child: FutureBuilder(
@@ -300,6 +303,7 @@ class PriorityField extends StatelessWidget {
     String field = 'priority';
     var hasField = workItem.fields?[field] != null;
     return EditableField(
+      inlineButton: true,
       fieldId: field,
       currentValue: workItem.fields?[field],
       child: LabeledPopupTextField(
@@ -347,7 +351,7 @@ class PriorityField extends StatelessWidget {
   }
 }
 
-class WatchedByField extends StatefulWidget {
+class WatchedByField extends StatelessWidget {
   const WatchedByField({
     super.key,
     required this.workItem,
@@ -356,92 +360,152 @@ class WatchedByField extends StatefulWidget {
   final JiraWorkItemData workItem;
 
   @override
-  State<WatchedByField> createState() => _WatchedByFieldState();
-}
-
-class _WatchedByFieldState extends State<WatchedByField> with UiLoggy {
-  Future<http.Response>? cache;
-
-  @override
   Widget build(BuildContext context) {
-    String field = 'watches';
-    var hasField = widget.workItem.fields?[field] != null;
-    bool isCurrentlyWatching = widget.workItem.fields?[field]['isWatching'] ?? false;
+    final watches = workItem.fields?['watches'] as Map?;
+    final isWatching = watches?['isWatching'] == true;
+    // Captured here: the popup is built in the app's overlay, out of reach
+    // of the scope that refreshes the issue after a change.
+    final scope = WorkItemEditScope.maybeOf(context);
     return LabeledPopupTextField(
-      controller: TextEditingController(text: hasField ? (widget.workItem.fields?[field]['name']) : 'None'),
+      controller: TextEditingController(),
       label: '',
       readOnly: true,
       showPopupOnFocus: true,
-      borderColor: isCurrentlyWatching ? null : Theme.of(context).colorScheme.outlineVariant,
+      borderColor: isWatching ? null : Theme.of(context).colorScheme.outlineVariant,
       prefixIcon: Padding(
         padding: const EdgeInsets.only(top: 8, bottom: 8, left: 10),
-        child: hasField ? ClipOval(child: Icon(isCurrentlyWatching ? Symbols.visibility : Symbols.visibility_off)) : Icon(Symbols.block),
+        child: Tooltip(
+          message: watches == null ? 'Watching is off on this site' : (isWatching ? 'You are watching this' : 'You are not watching this'),
+          child: Icon(watches == null ? Symbols.block : (isWatching ? Symbols.visibility : Symbols.visibility_off)),
+        ),
       ),
+      popupBuilder: watches == null ? null : (context, dismiss, controller) => WatchersPopup(issueKey: workItem.key!, watches: watches, onChanged: scope?.onSaved),
+    );
+  }
+}
 
-      popupBuilder: (context, dismiss, controller) {
-        int watchCount = widget.workItem.fields?[field]['watchCount'];
+/// Who watches an issue, with a header button to start or stop watching it
+/// yourself.
+class WatchersPopup extends StatefulWidget {
+  const WatchersPopup({super.key, required this.issueKey, required this.watches, this.onChanged});
 
-        if (watchCount == 0) {
-          return Text('No one is wathing this issue.');
-        }
+  final String issueKey;
 
-        Future<http.Response>? resp;
-        if (cache == null) {
-          String url = widget.workItem.fields?[field]['self'];
-          resp = JiraApi().authenticatedGet(Uri.parse(url));
-          SchedulerBinding.instance.addPostFrameCallback(
-            (timeStamp) => setState(() {
-              cache = resp;
-            }),
-          );
-        } else {
-          resp = cache!;
-        }
-        return FutureBuilder(
-          future: resp,
-          builder: (context, asyncSnapshot) {
-            if (asyncSnapshot.hasData) {
-              if (asyncSnapshot.data!.statusCode != 200) {
-                String problem = '${asyncSnapshot.data!.statusCode}: ${asyncSnapshot.data!.reasonPhrase}';
-                loggy.warning(problem);
-                return Text(problem);
-              }
-              var data = jsonDecode(asyncSnapshot.data!.body);
+  /// The issue's `watches` field: `isWatching`, `watchCount` and the `self`
+  /// link the watchers are listed at.
+  final Map watches;
 
-              return Padding(
-                padding: const EdgeInsets.all(8.0),
-                child: SizedBox(
-                  width: 400,
-                  child: Padding(
-                    padding: const EdgeInsets.all(16.0),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      spacing: 8,
+  /// After watching or unwatching went through — to refresh the issue.
+  final VoidCallback? onChanged;
+
+  @override
+  State<WatchersPopup> createState() => _WatchersPopupState();
+}
+
+class _WatchersPopupState extends State<WatchersPopup> with UiLoggy {
+  late bool _isWatching = widget.watches['isWatching'] == true;
+  late Future<List<Map>> _watchers = _fetch();
+  bool _changing = false;
+  String? _error;
+
+  Future<List<Map>> _fetch() async {
+    final url = widget.watches['self'] as String?;
+    if (url == null) return const [];
+    final response = await JiraApi().authenticatedGet(Uri.parse(url));
+    if (response.statusCode != 200) {
+      final problem = '${response.statusCode}: ${response.reasonPhrase}';
+      loggy.warning(problem);
+      throw problem;
+    }
+    final data = jsonDecode(utf8.decode(response.bodyBytes)) as Map;
+    return ((data['watchers'] as List?) ?? const []).cast<Map>();
+  }
+
+  Future<void> _toggle() async {
+    setState(() {
+      _changing = true;
+      _error = null;
+    });
+    final api = DataModel().jiraApi;
+    final result = await (_isWatching ? api.unwatch(widget.issueKey) : api.watch(widget.issueKey));
+    if (!mounted) return;
+    setState(() {
+      _changing = false;
+      if (result.isOk) {
+        _isWatching = !_isWatching;
+        _watchers = _fetch();
+      } else {
+        _error = result.error;
+      }
+    });
+    if (result.isOk) widget.onChanged?.call();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return SizedBox(
+      width: 400,
+      child: Padding(
+        padding: const EdgeInsets.all(16.0),
+        child: FutureBuilder<List<Map>>(
+          future: _watchers,
+          builder: (context, snapshot) {
+            final watchers = snapshot.data;
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 8,
+              children: [
+                Row(
+                  spacing: 8,
+                  children: [
+                    Expanded(child: Text(watchers == null ? 'Watchers' : 'Watchers (${watchers.length})', style: theme.textTheme.titleMedium)),
+                    _isWatching
+                        ? OutlinedButton.icon(
+                            onPressed: _changing ? null : _toggle,
+                            icon: _changing ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Symbols.visibility_off),
+                            label: const Text('Stop watching'),
+                          )
+                        : FilledButton.tonalIcon(
+                            onPressed: _changing ? null : _toggle,
+                            icon: _changing ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Symbols.visibility),
+                            label: const Text('Start watching'),
+                          ),
+                  ],
+                ),
+                if (_error case final error?) SelectableText(error, style: TextStyle(color: theme.colorScheme.error)),
+                const Divider(height: 1),
+                if (snapshot.hasError)
+                  Text('Could not list the watchers: ${snapshot.error}', style: TextStyle(color: theme.colorScheme.error))
+                else if (watchers == null)
+                  const Padding(
+                    padding: EdgeInsets.all(8),
+                    child: Center(child: CircularProgressIndicator()),
+                  )
+                else if (watchers.isEmpty)
+                  Text('No one is watching this work item.', style: TextStyle(color: theme.hintColor))
+                else
+                  Flexible(
+                    child: ListView(
+                      shrinkWrap: true,
                       children: [
-                        Text('Watching this issue:', style: Theme.of(context).textTheme.titleMedium),
-
-                        for (var person in data['watchers'])
+                        for (final person in watchers)
                           ListTile(
                             leading: ClipRRect(
                               borderRadius: BorderRadius.circular(4),
-                              child: JiraAvatar(url: person['avatarUrls']['48x48']),
+                              child: JiraAvatar(url: person['avatarUrls']?['48x48']),
                             ),
-                            title: Text(person['displayName']),
+                            title: Text(person['displayName']?.toString() ?? 'Someone'),
                           ),
                       ],
                     ),
                   ),
-                ),
-              );
-            }
-            return Padding(
-              padding: const EdgeInsets.all(8.0),
-
-              child: Text('a'),
+              ],
             );
           },
-        );
-      },
+        ),
+      ),
     );
   }
 }
@@ -1103,7 +1167,7 @@ class ListingTypeField<T> extends StatelessWidget {
   Widget build(BuildContext context) => Card(
     child: Container(
       height: 50,
-      padding: EdgeInsetsGeometry.symmetric(vertical: 8, horizontal: 16),
+      padding: EdgeInsetsGeometry.only(top: 8, bottom: 8, left: 16, right: 8),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         spacing: 8,
@@ -1135,6 +1199,8 @@ class ListingTypeField<T> extends StatelessWidget {
               ),
             ),
           ),
+          // Where an EditableField around this card puts its edit button.
+          ?EditFieldButton.maybeOf(context),
         ],
       ),
     ),
@@ -1159,6 +1225,7 @@ class VersionsField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => EditableField(
+    inlineButton: true,
     fieldId: property,
     currentValue: workItem.fields?[property],
     child: ListingTypeField(

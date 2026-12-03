@@ -194,6 +194,9 @@ List<DetailsProperty> _customFieldProperties(JiraWorkItemData workItem, Map<Stri
           return EditableField(
             fieldId: fieldId,
             currentValue: value,
+            // The displays with a place for the edit button: the chips' card,
+            // the read-only text field, and the "not set" line.
+            inlineButton: !hasValue || const {CustomFieldRenderKind.list, CustomFieldRenderKind.option, CustomFieldRenderKind.text, CustomFieldRenderKind.boolean}.contains(kind),
             child: hasValue
                 ? CustomFieldValue(
                     fieldId: fieldId,
@@ -227,16 +230,23 @@ class _EmptyProperty extends StatelessWidget {
   final String name;
 
   @override
-  Widget build(BuildContext context) => Text.rich(
-    TextSpan(
-      children: [
-        TextSpan(text: '$name: '),
-        TextSpan(
-          text: 'not set',
-          style: TextStyle(fontStyle: FontStyle.italic),
+  Widget build(BuildContext context) => Row(
+    children: [
+      Flexible(
+        child: Text.rich(
+          TextSpan(
+            children: [
+              TextSpan(text: '$name: '),
+              TextSpan(
+                text: 'not set',
+                style: TextStyle(fontStyle: FontStyle.italic),
+              ),
+            ],
+          ),
+          style: TextStyle(color: Theme.of(context).disabledColor),
         ),
-      ],
-    ),
-    style: TextStyle(color: Theme.of(context).disabledColor),
+      ),
+      ?EditFieldButton.maybeOf(context),
+    ],
   );
 }

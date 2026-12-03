@@ -1,21 +1,30 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:jira_watcher/models/jira_field_editing.dart';
 import 'package:jira_watcher/ui/utils/widgets/anchored_popover.dart';
+import 'package:jira_watcher/ui/utils/widgets/edit_field_button.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import 'field_value_editor.dart';
+
+export 'package:jira_watcher/ui/utils/widgets/edit_field_button.dart';
 import 'work_item_edit_scope.dart';
 
 /// Makes [child] — a field's ordinary, read-only display — editable in place,
 /// when this issue's edit metadata says [fieldId] can be edited and there is
-/// an editor for it: a pencil shows on hover, and opens the editor against the
-/// field.
+/// an editor for it: an edit button fades in while the field is hovered, and
+/// opens the editor against the field.
+///
+/// A field whose display has room for the button — a card's row, a text
+/// field's suffix — takes it from [EditFieldButton.maybeOf] and places it
+/// itself, when wrapped with [inlineButton]; anything else gets it floated over
+/// its top-right corner.
 ///
 /// Anything else — no edit scope above it, metadata still loading, a field
 /// this user may not touch, one with no editor yet — gets [child] back
 /// untouched, so wrapping a field costs nothing where it cannot be edited.
 class EditableField extends StatelessWidget {
-  const EditableField({super.key, required this.fieldId, required this.currentValue, required this.child, this.panelWidth = 360});
+  const EditableField({super.key, required this.fieldId, required this.currentValue, required this.child, this.panelWidth = 360, this.inlineButton = false});
 
   final String fieldId;
 
@@ -24,6 +33,10 @@ class EditableField extends StatelessWidget {
   final Object? currentValue;
   final Widget child;
   final double panelWidth;
+
+  /// Whether [child] places the edit button itself, from
+  /// [EditFieldButton.maybeOf], instead of having it floated over it.
+  final bool inlineButton;
 
   @override
   Widget build(BuildContext context) {
@@ -35,19 +48,20 @@ class EditableField extends StatelessWidget {
         final meta = snapshot.data?[fieldId];
         // Rich text is edited in its own panel (RichTextFieldPanel), not here.
         if (meta == null || !meta.kind.opensInPopover) return child;
-        return _EditableFieldShell(meta: meta, scope: scope, currentValue: currentValue, panelWidth: panelWidth, child: child);
+        return _EditableFieldShell(meta: meta, scope: scope, currentValue: currentValue, panelWidth: panelWidth, inlineButton: inlineButton, child: child);
       },
     );
   }
 }
 
 class _EditableFieldShell extends StatefulWidget {
-  const _EditableFieldShell({required this.meta, required this.scope, required this.currentValue, required this.panelWidth, required this.child});
+  const _EditableFieldShell({required this.meta, required this.scope, required this.currentValue, required this.panelWidth, required this.inlineButton, required this.child});
 
   final EditableFieldMeta meta;
   final WorkItemEditScope scope;
   final Object? currentValue;
   final double panelWidth;
+  final bool inlineButton;
   final Widget child;
 
   @override
@@ -56,58 +70,87 @@ class _EditableFieldShell extends StatefulWidget {
 
 class _EditableFieldShellState extends State<_EditableFieldShell> {
   final _popover = OverlayPortalController();
+
+  // Shown while hovered, and kept while the editor is open, so the field
+  // being edited stays marked as the one being edited. A notifier rather
+  // than state: the button sits deep inside the field's own display, and
+  // fading it in should not rebuild that display.
+  final _showButton = ValueNotifier(false);
   bool _hovered = false;
 
-  void _toggle() => setState(_popover.toggle);
+  void _update() => _showButton.value = _hovered || _popover.isShowing;
+
+  void _toggle() {
+    _popover.toggle();
+    _update();
+  }
 
   void _close() {
-    if (_popover.isShowing) setState(_popover.hide);
+    if (_popover.isShowing) _popover.hide();
+    _update();
+  }
+
+  void _hover(bool hovered) {
+    _hovered = hovered;
+    _update();
   }
 
   @override
+  void dispose() {
+    _showButton.dispose();
+    super.dispose();
+  }
+
+  // Built once: a new instance on every build would tell every field
+  // holding it, through EditFieldButton, to rebuild.
+  late final Widget _button = _FadingEditButton(visible: _showButton, tooltip: 'Edit ${widget.meta.name}', onPressed: _toggle);
+
+  @override
   Widget build(BuildContext context) {
-    // Shown while hovered, and kept while the editor is open, so the field
-    // being edited stays marked as the one being edited.
-    final showPencil = _hovered || _popover.isShowing;
     return AnchoredPopover(
       controller: _popover,
       width: widget.panelWidth,
-      onClosed: () => setState(() {}),
+      onClosed: _update,
       panelBuilder: (context) => FieldEditorPanel(meta: widget.meta, scope: widget.scope, currentValue: widget.currentValue, onDone: _close),
       child: MouseRegion(
-        onEnter: (_) => setState(() => _hovered = true),
-        onExit: (_) => setState(() => _hovered = false),
-        child: Stack(
-          // The field keeps exactly the constraints it had unwrapped — a loose
-          // stack would let a field its parent stretched shrink to its content.
-          fit: StackFit.passthrough,
-          children: [
-            widget.child,
-            Positioned(
-              top: 0,
-              right: 0,
-              child: AnimatedOpacity(
-                opacity: showPencil ? 1 : 0,
-                duration: Durations.short2,
-                child: IgnorePointer(
-                  ignoring: !showPencil,
-                  child: IconButton.filledTonal(
-                    tooltip: 'Edit ${widget.meta.name}',
-                    icon: const Icon(Symbols.edit),
-                    iconSize: 16,
-                    visualDensity: VisualDensity.compact,
-                    padding: const EdgeInsets.all(4),
-                    constraints: const BoxConstraints(),
-                    onPressed: _toggle,
-                  ),
-                ),
+        onEnter: (_) => _hover(true),
+        onExit: (_) => _hover(false),
+        child: widget.inlineButton
+            ? EditFieldButton(button: _button, child: widget.child)
+            : Stack(
+                // The field keeps exactly the constraints it had unwrapped — a
+                // loose stack would let a field its parent stretched shrink to
+                // its content.
+                fit: StackFit.passthrough,
+                children: [
+                  widget.child,
+                  Positioned(top: 0, right: 0, child: _button),
+                ],
               ),
-            ),
-          ],
-        ),
       ),
     );
   }
+}
+
+/// The same small pencil the rich-text panels carry in their header, faded
+/// out until its field is hovered.
+class _FadingEditButton extends StatelessWidget {
+  const _FadingEditButton({required this.visible, required this.tooltip, required this.onPressed});
+
+  final ValueListenable<bool> visible;
+  final String tooltip;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: visible,
+    builder: (context, visible, child) => AnimatedOpacity(
+      opacity: visible ? 1 : 0,
+      duration: Durations.short3,
+      child: IgnorePointer(ignoring: !visible, child: child),
+    ),
+    child: IconButton(tooltip: tooltip, icon: const Icon(Symbols.edit, size: 18), visualDensity: VisualDensity.compact, onPressed: onPressed),
+  );
 }
 
 /// A field's editor with its name above and Cancel/Save below — what opens
