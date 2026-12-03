@@ -14,7 +14,14 @@ class SettingsModel with GlobalLoggy {
   Future<Uri> get settingsFolderUri async => Uri.directory(await _settingsFolderPath);
   Future<Directory> get settingsFolder async => Directory(await _settingsFolderPath);
 
+  /// Where the settings folder is instead, when set — which the tests do, in
+  /// test/flutter_test_config.dart, so they never read or write the reader's
+  /// real tasks, layouts and logs.
+  @visibleForTesting
+  static String? folderOverride;
+
   Future<String> get _settingsFolderPath async {
+    if (folderOverride case final folder?) return folder;
     if (Platform.isMacOS) {
       return (await getApplicationSupportDirectory()).path;
     }
