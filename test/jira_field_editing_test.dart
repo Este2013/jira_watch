@@ -92,7 +92,10 @@ void main() {
       expect(meta(type: 'string', system: 'description').kind, FieldEditorKind.richText);
       expect(meta(type: 'string', system: 'environment').kind, FieldEditorKind.richText);
       expect(meta(type: 'string', custom: 'com.atlassian.jira.plugin.system.customfieldtypes:textarea').kind, FieldEditorKind.richText);
-      expect(FieldEditorKind.richText.isEditable, isFalse, reason: 'not until the rich-text editor exists');
+      expect(FieldEditorKind.richText.isEditable, isTrue);
+      expect(FieldEditorKind.richText.opensInPopover, isFalse, reason: 'a document is edited in place, at full width');
+      expect(FieldEditorKind.text.opensInPopover, isTrue);
+      expect(FieldEditorKind.unsupported.opensInPopover, isFalse);
     });
 
     test('numbers, dates and users', () {
@@ -216,8 +219,12 @@ void main() {
       expect(encodeFieldValue(FieldEditorKind.date, DateTime(2026, 3, 7)), '2026-03-07');
     });
 
-    test('kinds with no editor refuse rather than sending something wrong', () {
-      expect(() => encodeFieldValue(FieldEditorKind.richText, {'type': 'doc'}), throwsArgumentError);
+    test('rich text is sent as the document itself', () {
+      final document = {'type': 'doc', 'version': 1, 'content': <Object>[]};
+      expect(encodeFieldValue(FieldEditorKind.richText, document), same(document));
+    });
+
+    test('a kind with no editor refuses rather than sending something wrong', () {
       expect(() => encodeFieldValue(FieldEditorKind.unsupported, 'x'), throwsArgumentError);
     });
   });
@@ -246,6 +253,12 @@ void main() {
       expect(decodeFieldValue(FieldEditorKind.date, '2026-03-07'), DateTime(2026, 3, 7));
       final dateTime = decodeFieldValue(FieldEditorKind.dateTime, '2026-03-07T10:30:00.000+0000') as DateTime;
       expect(dateTime.toUtc(), DateTime.utc(2026, 3, 7, 10, 30));
+    });
+
+    test('rich text starts from the document, and from nothing when it is not one', () {
+      final document = {'type': 'doc', 'version': 1, 'content': <Object>[]};
+      expect(decodeFieldValue(FieldEditorKind.richText, document), document);
+      expect(decodeFieldValue(FieldEditorKind.richText, 'plain text from an old API'), isNull);
     });
 
     test('an unexpected shape starts the editor empty instead of throwing', () {

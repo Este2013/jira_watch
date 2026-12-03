@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:jira_watcher/ui/updates_widgets/updates_view_single_work_item/field_editing/rich_text_drafts.dart';
 import 'package:jira_watcher/ui/updates_widgets/updates_view_single_work_item/field_editing/work_item_edit_scope.dart';
 import 'package:jira_watcher/ui/updates_widgets/updates_view_single_work_item/work_item_comments_view.dart';
 import 'package:super_editor/super_editor_test.dart';
@@ -12,7 +13,7 @@ Widget host() {
     home: Scaffold(
       body: Builder(
         builder: (context) {
-          scope = WorkItemEditScope(issueKey: 'K-1', editMeta: Future.value(const {}), onSaved: () {}, child: const SizedBox());
+          scope = WorkItemEditScope(issueKey: 'K-1', editMeta: Future.value(const {}), onSaved: () {}, drafts: RichTextDrafts(), child: const SizedBox());
           return Padding(padding: const EdgeInsets.all(16), child: CommentComposer(scope: scope));
         },
       ),

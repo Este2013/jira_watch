@@ -6,6 +6,7 @@ import 'package:jira_watcher/models/jira_work_item_data.dart';
 import 'custom_fields_view.dart';
 import 'development_field_view.dart';
 import 'field_editing/editable_field.dart';
+import 'field_editing/rich_text_field_panel.dart';
 import 'work_item_details_view.dart';
 
 typedef DetailsPropertyBuilder = Widget Function(BuildContext context, {required bool collapsed});
@@ -144,6 +145,9 @@ DetailsProperty _dateProperty(Map fields, {required String id, required String n
   );
 }
 
+/// Jira's own multi-line text custom field, which holds an ADF document.
+const _paragraphCustomType = 'com.atlassian.jira.plugin.system.customfieldtypes:textarea';
+
 /// This issue's custom fields, set and unset alike, minus the ones with
 /// nothing worth reading (see [classifyCustomField]). Sorted by name, since
 /// their ids carry no meaning to sort by.
@@ -164,6 +168,18 @@ List<DetailsProperty> _customFieldProperties(JiraWorkItemData workItem, Map<Stri
         hasValue: hasValue,
         isLocked: kind == CustomFieldRenderKind.development,
         build: (context, {required collapsed}) {
+          // A paragraph field — one holding a document, or one Jira says will —
+          // is read and edited in a panel of its own.
+          if (kind == CustomFieldRenderKind.adf || (!hasValue && fieldMetadata?.schema?.custom == _paragraphCustomType)) {
+            return RichTextFieldPanel(
+              fieldId: fieldId,
+              label: name,
+              value: hasValue ? (value as Map).cast<String, dynamic>() : null,
+              attachments: attachments,
+              startCollapsed: collapsed,
+              whenEmpty: _EmptyProperty(name: name),
+            );
+          }
           if (kind == CustomFieldRenderKind.development && hasValue) {
             return DevelopmentFieldCard(
               label: name,

@@ -31,6 +31,7 @@ import '../issue_ui_elements.dart';
 import 'details_layout_view.dart';
 import 'details_properties.dart';
 import 'field_editing/editable_field.dart';
+import 'field_editing/rich_text_field_panel.dart';
 import 'single_work_item_view.dart';
 
 class JiraWorkItemDetailsView extends StatelessWidget {
@@ -55,6 +56,16 @@ class JiraWorkItemDetailsView extends StatelessWidget {
           builder: (context, _) => _buildDetails(context, buildDetailsProperties(workItem, metadata), metadata),
         );
       },
+    );
+  }
+
+  Widget _richTextField(String fieldId, String label) {
+    final raw = workItem.fields?[fieldId];
+    return RichTextFieldPanel(
+      fieldId: fieldId,
+      label: label,
+      value: raw is Map ? raw.cast<String, dynamic>() : null,
+      attachments: workItem.fields?['attachment'] as List?,
     );
   }
 
@@ -129,8 +140,12 @@ class JiraWorkItemDetailsView extends StatelessWidget {
           // Whatever the reader has lifted up here, above the long-form
           // documents where it can be read at a glance.
           DetailsPinnedSection(properties: properties),
-          if (workItem.fields!['description'] != null) DescriptionLikeField('Description', contentData: workItem.fields!['description'], attachments: (workItem.fields!['attachment'] as List)),
-          if (workItem.fields!['environment'] != null) DescriptionLikeField('Environment', contentData: workItem.fields!['environment'], attachments: (workItem.fields!['attachment'] as List)),
+          // Always offered, so an empty description can be written; it draws
+          // nothing at all where it is empty and cannot be.
+          _richTextField('description', 'Description'),
+          // The environment is rarely used, so an empty one only shows while
+          // the reader asks to see empty properties.
+          if (workItem.fields!['environment'] != null || showEmpty) _richTextField('environment', 'Environment'),
           // Everything from here down — attachments, links, the dates, and
           // every custom field — is arranged by the reader rather than by
           // this list. See DetailsPropertiesSection.

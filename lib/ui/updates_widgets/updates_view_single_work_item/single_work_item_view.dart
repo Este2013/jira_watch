@@ -23,6 +23,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../utils/under_constuction_notice.dart';
 import 'custom_fields_view.dart';
 import 'field_editing/editable_field.dart';
+import 'field_editing/rich_text_drafts.dart';
 import 'field_editing/status_transition_button.dart';
 import 'field_editing/work_item_edit_scope.dart';
 import 'work_item_comments_view.dart';
@@ -56,6 +57,10 @@ class _SingleJiraWorkItemViewState extends State<SingleJiraWorkItemView> with Ti
 
   Future<Map<String, EditableFieldMeta>?> _editMetaFor(String key) => _editMeta ??= DataModel().jiraApi.editMeta(key);
 
+  /// Rich-text edits in progress, kept here so they outlive the Details tab
+  /// being disposed on a switch to History, and a refresh after any save.
+  final _drafts = RichTextDrafts();
+
   @override
   void initState() {
     tabController = TabController(
@@ -76,7 +81,15 @@ class _SingleJiraWorkItemViewState extends State<SingleJiraWorkItemView> with Ti
     if (widget.workItem.key != oldWidget.workItem.key) {
       _refreshedWorkItem = null;
       _editMeta = null;
+      _drafts.clear();
     }
+  }
+
+  @override
+  void dispose() {
+    _drafts.dispose();
+    tabController.dispose();
+    super.dispose();
   }
 
   void _refresh() {
@@ -170,6 +183,7 @@ class _SingleJiraWorkItemViewState extends State<SingleJiraWorkItemView> with Ti
                 issueKey: workItem.key ?? widget.workItem.key!,
                 editMeta: _editMetaFor(workItem.key ?? widget.workItem.key!),
                 onSaved: _refresh,
+                drafts: _drafts,
                 child: DefaultTabController(
                   length: 4,
 

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:jira_watcher/models/data_model.dart';
 import 'package:jira_watcher/models/jira_field_editing.dart';
 import 'package:jira_watcher/models/updates_filters.dart';
+import 'package:jira_watcher/ui/utils/adf_editor/adf_editor.dart';
 import 'package:jira_watcher/ui/utils/jira_ui_utils/jira_images.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
@@ -75,8 +76,41 @@ class FieldValueEditor extends StatelessWidget {
     FieldEditorKind.labels => _LabelsEditor(controller: controller, onSubmit: onSubmit, autofocus: autofocus),
     FieldEditorKind.user => _UserEditor(controller: controller, issueKey: issueKey, multiple: false, onSubmit: onSubmit, autofocus: autofocus),
     FieldEditorKind.userList => _UserEditor(controller: controller, issueKey: issueKey, multiple: true, autofocus: autofocus),
-    FieldEditorKind.richText || FieldEditorKind.unsupported => Text('This field can only be edited on the website for now.', style: TextStyle(color: Theme.of(context).hintColor)),
+    FieldEditorKind.richText => _RichTextEditor(controller: controller, autofocus: autofocus),
+    FieldEditorKind.unsupported => Text('This field can only be edited on the website for now.', style: TextStyle(color: Theme.of(context).hintColor)),
   };
+}
+
+// RICH TEXT ///////////////////////////////////////////////////////////////////
+
+/// A paragraph field in a short form — a transition asking for one, chiefly.
+/// Panels on the Details tab edit their documents in place instead; see
+/// RichTextFieldPanel.
+class _RichTextEditor extends StatefulWidget {
+  const _RichTextEditor({required this.controller, required this.autofocus});
+
+  final FieldEditController controller;
+  final bool autofocus;
+
+  @override
+  State<_RichTextEditor> createState() => _RichTextEditorState();
+}
+
+class _RichTextEditorState extends State<_RichTextEditor> {
+  late final _editor = AdfEditorController(initial: widget.controller.value as Map<String, dynamic>?)..addListener(_sync);
+
+  /// Mirrors the document into the field's controller as it changes, blank
+  /// counting as no value, so "required" means something was written.
+  void _sync() => widget.controller.set(_editor.isBlank ? null : _editor.toAdf());
+
+  @override
+  void dispose() {
+    _editor.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AdfEditor(controller: _editor, autofocus: widget.autofocus, minHeight: 80, maxHeight: 220);
 }
 
 // TEXT AND NUMBERS ////////////////////////////////////////////////////////////

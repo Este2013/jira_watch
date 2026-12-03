@@ -33,7 +33,8 @@ class EditableField extends StatelessWidget {
       future: scope.editMeta,
       builder: (context, snapshot) {
         final meta = snapshot.data?[fieldId];
-        if (meta == null || !meta.kind.isEditable) return child;
+        // Rich text is edited in its own panel (RichTextFieldPanel), not here.
+        if (meta == null || !meta.kind.opensInPopover) return child;
         return _EditableFieldShell(meta: meta, scope: scope, currentValue: currentValue, panelWidth: panelWidth, child: child);
       },
     );

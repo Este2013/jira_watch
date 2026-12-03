@@ -34,8 +34,8 @@ enum FieldEditorKind {
   userList,
 
   /// An Atlassian Document Format field — the description, the environment,
-  /// a paragraph custom field. Edited by the rich-text editor, which does not
-  /// exist yet; read-only until it does.
+  /// a paragraph custom field. Edited in the rich-text editor, in place in its
+  /// panel rather than in a popover.
   richText,
 
   /// Something there is no editor for: a cascading select, a team, a sprint,
@@ -43,7 +43,11 @@ enum FieldEditorKind {
   unsupported;
 
   /// Whether the app can edit a field of this kind today.
-  bool get isEditable => this != richText && this != unsupported;
+  bool get isEditable => this != unsupported;
+
+  /// Whether its editor opens in a popover beside the field. Rich text is the
+  /// exception: a document is edited where it is read, at full width.
+  bool get opensInPopover => isEditable && this != richText;
 }
 
 /// One field of a work item's edit metadata — Jira's own description of what
@@ -242,7 +246,9 @@ Object? encodeFieldValue(FieldEditorKind kind, Object? value) {
     FieldEditorKind.userList => [
       for (final user in value as List) {'accountId': (user as Map)['accountId']},
     ],
-    FieldEditorKind.richText || FieldEditorKind.unsupported => throw ArgumentError.value(kind, 'kind', 'has no editor'),
+    // Already an ADF document, as the editor writes it out.
+    FieldEditorKind.richText => value as Map,
+    FieldEditorKind.unsupported => throw ArgumentError.value(kind, 'kind', 'has no editor'),
   };
 }
 
@@ -266,7 +272,8 @@ Object? decodeFieldValue(FieldEditorKind kind, Object? raw) {
             ]
           : null,
     FieldEditorKind.labels => raw is List ? [for (final label in raw) '$label'] : null,
-    FieldEditorKind.richText || FieldEditorKind.unsupported => raw,
+    FieldEditorKind.richText => raw is Map && raw['type'] == 'doc' ? raw.cast<String, dynamic>() : null,
+    FieldEditorKind.unsupported => raw,
   };
 }
 

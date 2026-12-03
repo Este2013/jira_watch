@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:jira_watcher/models/jira_field_editing.dart';
 import 'package:jira_watcher/ui/updates_widgets/updates_view_single_work_item/field_editing/editable_field.dart';
 import 'package:jira_watcher/ui/updates_widgets/updates_view_single_work_item/field_editing/field_value_editor.dart';
+import 'package:jira_watcher/ui/updates_widgets/updates_view_single_work_item/field_editing/rich_text_drafts.dart';
 import 'package:jira_watcher/ui/updates_widgets/updates_view_single_work_item/field_editing/work_item_edit_scope.dart';
 
 // The user and label editors are left out: both search Jira as soon as they
@@ -45,6 +46,8 @@ void main() {
       'option (short)': meta('priority', allowedValues: _manyChoices.take(3).toList()),
       'option (filtered)': meta('option', allowedValues: _manyChoices),
       'option list': meta('array', items: 'option', allowedValues: _manyChoices),
+      // What a transition asking for a paragraph field gets.
+      'rich text': const EditableFieldMeta(id: 'f', name: 'Field', schemaType: 'string', schemaSystem: 'environment', operations: ['set']),
     };
     for (final MapEntry(key: name, value: fieldMeta) in cases.entries) {
       testWidgets(name, (tester) async {
@@ -134,7 +137,7 @@ void main() {
         home: Scaffold(
           body: Padding(
             padding: const EdgeInsets.all(40),
-            child: withScope ? WorkItemEditScope(issueKey: 'K-1', editMeta: editMeta, onSaved: () {}, child: editable) : editable,
+            child: withScope ? WorkItemEditScope(issueKey: 'K-1', editMeta: editMeta, onSaved: () {}, drafts: RichTextDrafts(), child: editable) : editable,
           ),
         ),
       );

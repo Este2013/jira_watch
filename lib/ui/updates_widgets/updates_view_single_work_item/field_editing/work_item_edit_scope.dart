@@ -2,6 +2,8 @@ import 'package:flutter/widgets.dart';
 import 'package:jira_watcher/models/data_model.dart';
 import 'package:jira_watcher/models/jira_field_editing.dart';
 
+import 'rich_text_drafts.dart';
+
 /// What the single work item view offers everything inside it for editing:
 /// which fields can be edited, and a way to write one and see the result.
 ///
@@ -11,7 +13,7 @@ import 'package:jira_watcher/models/jira_field_editing.dart';
 /// reason to know about saving. A field with no scope above it simply stays
 /// read-only.
 class WorkItemEditScope extends InheritedWidget {
-  const WorkItemEditScope({super.key, required this.issueKey, required this.editMeta, required this.onSaved, required super.child});
+  const WorkItemEditScope({super.key, required this.issueKey, required this.editMeta, required this.onSaved, required this.drafts, required super.child});
 
   final String issueKey;
 
@@ -22,6 +24,9 @@ class WorkItemEditScope extends InheritedWidget {
   /// Called after a write went through, so the view fetches the issue again
   /// and shows what Jira now holds rather than what the editor sent.
   final VoidCallback onSaved;
+
+  /// Rich-text edits in progress — owned by the view, see [RichTextDrafts].
+  final RichTextDrafts drafts;
 
   static WorkItemEditScope? maybeOf(BuildContext context) => context.dependOnInheritedWidgetOfExactType<WorkItemEditScope>();
 
@@ -53,5 +58,5 @@ class WorkItemEditScope extends InheritedWidget {
   }
 
   @override
-  bool updateShouldNotify(WorkItemEditScope oldWidget) => issueKey != oldWidget.issueKey || editMeta != oldWidget.editMeta || onSaved != oldWidget.onSaved;
+  bool updateShouldNotify(WorkItemEditScope oldWidget) => issueKey != oldWidget.issueKey || editMeta != oldWidget.editMeta || onSaved != oldWidget.onSaved || drafts != oldWidget.drafts;
 }
