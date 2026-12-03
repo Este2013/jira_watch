@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jira_watcher/ui/utils/adf_editor/adf_editor.dart';
-import 'package:material_symbols_icons/symbols.dart';
 import 'package:super_editor/super_editor.dart';
 import 'package:super_editor/super_editor_test.dart';
 
@@ -55,7 +54,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(find.text('@Someone'), findsOneWidget, reason: 'the mention shows as a lozenge');
-    expect(find.byIcon(Symbols.lock), findsOneWidget, reason: 'the panel is marked read-only');
+    expect(find.byTooltip('Edit panel'), findsOneWidget, reason: 'the panel opens in a dialog of its own');
   });
 
   testWidgets('typing goes into the document, and inline nodes survive it', (tester) async {
@@ -276,7 +275,7 @@ void main() {
         await tester.pumpWidget(listHost(controller, maxHeight: maxHeight));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
-        expect(find.byIcon(Symbols.lock), findsOneWidget, reason: 'the table shows, read-only');
+        expect(find.byTooltip('Edit table'), findsOneWidget, reason: 'the table shows, with its Edit button');
       });
     }
 

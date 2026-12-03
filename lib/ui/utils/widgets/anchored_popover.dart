@@ -77,7 +77,7 @@ class _AnchoredPopoverState extends State<AnchoredPopover> {
                 clipBehavior: Clip.antiAlias,
                 child: ConstrainedBox(
                   constraints: BoxConstraints.tightFor(width: widget.width).copyWith(maxHeight: max(160, opensBelow ? spaceBelow : spaceAbove)),
-                  child: widget.panelBuilder(overlayContext),
+                  child: PopoverTapGroup(group: _tapGroup, child: Builder(builder: widget.panelBuilder)),
                 ),
               ),
             ),
@@ -95,4 +95,24 @@ class _AnchoredPopoverState extends State<AnchoredPopover> {
       child: OverlayPortal(controller: widget.controller, overlayChildBuilder: _buildOverlay, child: widget.child),
     ),
   );
+}
+
+/// The tap group of the [AnchoredPopover] a panel's content sits in, for what
+/// that content opens in an overlay of its own — a menu, a dialog. Clicks
+/// there would otherwise count as outside the popover, and close it under
+/// the reader's hand.
+class PopoverTapGroup extends InheritedWidget {
+  const PopoverTapGroup({super.key, required this.group, required super.child});
+
+  final Object group;
+
+  /// [child] in the tap group of the popover around [context], if there is
+  /// one; otherwise [child] as it is.
+  static Widget wrap(BuildContext context, Widget child) {
+    final group = context.getInheritedWidgetOfExactType<PopoverTapGroup>()?.group;
+    return group == null ? child : TapRegion(groupId: group, child: child);
+  }
+
+  @override
+  bool updateShouldNotify(PopoverTapGroup oldWidget) => group != oldWidget.group;
 }

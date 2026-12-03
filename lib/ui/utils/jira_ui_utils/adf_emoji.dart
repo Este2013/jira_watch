@@ -328,3 +328,7 @@ const Map<String, String> _byShortName = {
   ':car:': '\u{1f697}',
   ':bike:': '\u{1f6b2}',
 };
+
+/// Every shortname the table knows, with its character — what the editor
+/// offers when ":" is typed.
+Map<String, String> get adfEmojiShortNames => _byShortName;
