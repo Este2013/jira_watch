@@ -178,6 +178,97 @@ void main() {
     expect(find.text('Add a comment'), findsNothing);
   });
 
+  group('inside a scrolling list, the way a comment is edited in place', () {
+    // Regression: under an ancestor scroll view SuperEditor turns into a
+    // sliver for that scroll view, and inside the comment list it landed in
+    // the editor's box layout instead — "A RenderSemanticsAnnotations expected
+    // a child of type RenderBox but received _RenderSliverHybridStack".
+    final withTable = doc([
+      {
+        'type': 'paragraph',
+        'content': [
+          {'type': 'text', 'text': 'Results:'},
+        ],
+      },
+      {
+        'type': 'table',
+        'attrs': {'layout': 'default'},
+        'content': [
+          {
+            'type': 'tableRow',
+            'content': [
+              {
+                'type': 'tableCell',
+                'content': [
+                  {
+                    'type': 'paragraph',
+                    'content': [
+                      {'type': 'text', 'text': 'cell'},
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ]);
+
+    Widget listHost(AdfEditorController controller, {required double maxHeight}) => MaterialApp(
+      home: Scaffold(
+        body: ListView(
+          padding: const EdgeInsets.all(8),
+          children: [
+            const Card(child: SizedBox(height: 120, child: Center(child: Text('a comment above')))),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('By me'),
+                    AdfEditor(controller: controller, autofocus: true, maxHeight: maxHeight),
+                  ],
+                ),
+              ),
+            ),
+            const Card(child: SizedBox(height: 120, child: Center(child: Text('a comment below')))),
+          ],
+        ),
+      ),
+    );
+
+    for (final maxHeight in [double.infinity, 300.0]) {
+      testWidgets('lays out, with a table in it (height cap $maxHeight)', (tester) async {
+        final controller = AdfEditorController(initial: withTable);
+        addTearDown(controller.dispose);
+        await tester.pumpWidget(listHost(controller, maxHeight: maxHeight));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(find.byIcon(Symbols.lock), findsOneWidget, reason: 'the table shows, read-only');
+      });
+    }
+
+    testWidgets('and still takes typing, keeping the table', (tester) async {
+      final controller = AdfEditorController(initial: withTable);
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(listHost(controller, maxHeight: double.infinity));
+      await tester.pumpAndSettle();
+
+      await tester.placeCaretInParagraph(firstNodeId(controller), 'Results:'.length);
+      await tester.typeImeText(' all green');
+
+      final content = controller.toAdf()['content'] as List;
+      expect(content.first, {
+        'type': 'paragraph',
+        'content': [
+          {'type': 'text', 'text': 'Results: all green'},
+        ],
+      });
+      expect(content[1], withTable['content'][1], reason: 'the table comes back exactly');
+    });
+  });
+
   testWidgets('reset starts over with a fresh document', (tester) async {
     final controller = AdfEditorController();
     addTearDown(controller.dispose);

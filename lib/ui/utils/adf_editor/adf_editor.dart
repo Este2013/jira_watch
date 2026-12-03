@@ -102,8 +102,9 @@ class AdfEditor extends StatefulWidget {
   final double minHeight;
 
   /// Where the editor stops growing and scrolls instead. Pass infinity inside
-  /// a scroll view: the editor then hands its scrolling to that, and a cap
-  /// would cut the bottom of a long document off instead.
+  /// a scroll view, so the editor grows with its document and the scroll view
+  /// around it does the scrolling, rather than a box scrolling inside a
+  /// scrolling list.
   final double maxHeight;
 
   @override
@@ -152,21 +153,43 @@ class _AdfEditorState extends State<AdfEditor> {
                 children: [
                   Focus(
                     onFocusChange: (_) => setState(() {}),
-                    child: SuperEditor(
-                      // Rebuilt around a replaced document rather than kept
-                      // pointing at the disposed one.
-                      key: ValueKey(controller.generation),
-                      editor: controller.editor,
-                      focusNode: _focusNode,
-                      autofocus: widget.autofocus,
-                      shrinkWrap: true,
-                      stylesheet: adfEditorStylesheet(theme),
-                      selectionStyle: SelectionStyles(selectionColor: theme.colorScheme.primary.withAlpha(70)),
-                      componentBuilders: [AdfBlockComponentBuilder(attachments: widget.attachments), ...defaultComponentBuilders],
-                      keyboardActions: [if (widget.onSubmit != null) _submitOnCtrlEnter, ...defaultKeyboardActions],
-                      documentOverlayBuilders: [
-                        DefaultCaretOverlayBuilder(caretStyle: CaretStyle(color: theme.colorScheme.primary, width: 2)),
-                      ],
+                    // Clicking the empty space under the text still means
+                    // "type here": the editor's own gestures only cover the
+                    // document, not the rest of the minimum height.
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.translucent,
+                      onTap: _focusNode.requestFocus,
+                      // A scroll view of the editor's own, always. SuperEditor
+                      // under any vertical scroll view stops being a box and
+                      // becomes a sliver for that scroll view to hold — so in
+                      // the comment list it latched onto the list and landed,
+                      // as a sliver, inside this widget's box layout, which
+                      // Flutter refuses outright. Here the nearest scroll view
+                      // is always this one, where a sliver belongs.
+                      child: CustomScrollView(
+                        shrinkWrap: true,
+                        // Uncapped, there is nothing to scroll here, and a
+                        // scrollable that cannot scroll still swallows the
+                        // mouse wheel the scroll view around it should get.
+                        physics: widget.maxHeight.isFinite ? null : const NeverScrollableScrollPhysics(),
+                        slivers: [
+                          SuperEditor(
+                            // Rebuilt around a replaced document rather than
+                            // kept pointing at the disposed one.
+                            key: ValueKey(controller.generation),
+                            editor: controller.editor,
+                            focusNode: _focusNode,
+                            autofocus: widget.autofocus,
+                            stylesheet: adfEditorStylesheet(theme),
+                            selectionStyle: SelectionStyles(selectionColor: theme.colorScheme.primary.withAlpha(70)),
+                            componentBuilders: [AdfBlockComponentBuilder(attachments: widget.attachments), ...defaultComponentBuilders],
+                            keyboardActions: [if (widget.onSubmit != null) _submitOnCtrlEnter, ...defaultKeyboardActions],
+                            documentOverlayBuilders: [
+                              DefaultCaretOverlayBuilder(caretStyle: CaretStyle(color: theme.colorScheme.primary, width: 2)),
+                            ],
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                   if (widget.hintText != null && controller.isBlank && controller.document.nodeCount == 1)

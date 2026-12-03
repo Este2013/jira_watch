@@ -386,8 +386,9 @@ class _CommentListEntryState extends State<CommentListEntry> {
 
             // body
             if (_editor case final editor?) ...[
-              // No height cap: inside the comment list the editor hands its
-              // scrolling to the list, and a cap would cut a long comment off.
+              // No height cap: the comment grows in place and the list does
+              // the scrolling, rather than a box scrolling inside a scrolling
+              // list.
               AdfEditor(controller: editor, attachments: attachments, autofocus: true, maxHeight: double.infinity, onSubmit: _saveEditing),
               const SizedBox(height: 8),
               Row(
