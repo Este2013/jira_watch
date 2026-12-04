@@ -23,6 +23,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../utils/under_constuction_notice.dart';
 import 'custom_fields_view.dart';
 import 'field_editing/editable_field.dart';
+import 'field_editing/f2_edit_shortcut.dart';
 import 'field_editing/rich_text_drafts.dart';
 import 'field_editing/status_transition_button.dart';
 import 'field_editing/work_item_edit_scope.dart';
@@ -60,6 +61,9 @@ class _SingleJiraWorkItemViewState extends State<SingleJiraWorkItemView> with Ti
   /// Rich-text edits in progress, kept here so they outlive the Details tab
   /// being disposed on a switch to History, and a refresh after any save.
   final _drafts = RichTextDrafts();
+
+  /// Opens the summary's editor on F2 — the title has no edit button.
+  final _summaryOpener = EditableFieldOpener();
 
   @override
   void initState() {
@@ -184,122 +188,129 @@ class _SingleJiraWorkItemViewState extends State<SingleJiraWorkItemView> with Ti
                 editMeta: _editMetaFor(workItem.key ?? widget.workItem.key!),
                 onSaved: _refresh,
                 drafts: _drafts,
-                child: DefaultTabController(
-                  length: 4,
+                child: F2EditShortcut(
+                  opener: _summaryOpener,
+                  child: DefaultTabController(
+                    length: 4,
 
-                  child: Scaffold(
-                    backgroundColor: widget.isPartOfDialog ? Colors.transparent : null,
-                    appBar: AppBar(
+                    child: Scaffold(
                       backgroundColor: widget.isPartOfDialog ? Colors.transparent : null,
-                      // Tall enough for a one-line title as before; grows by
-                      // exactly one more line's height when the summary needs
-                      // a second one, rather than letting it clip.
-                      toolbarHeight: kToolbarHeight + 10 + (titleLineMetrics.length.clamp(1, 2) - 1) * titleLineHeight,
-                      title: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          DefaultTextStyle(
-                            style: Theme.of(context).textTheme.bodyMedium ?? TextStyle(),
-                            child: Row(
-                              children: [
-                                // Present only inside a work item tab, which is
-                                // the one place "back" and "forward" mean
-                                // anything — a dialog or an inline preview has
-                                // no history of its own to step through.
-                                if (IssueNavigationScope.maybeOf(context) case final scope? when scope.hasHistory) ...[
-                                  IconButton(
-                                    tooltip: 'Back',
-                                    icon: const Icon(Symbols.arrow_back),
-                                    iconSize: 18,
-                                    visualDensity: VisualDensity.compact,
-                                    padding: EdgeInsets.zero,
-                                    constraints: const BoxConstraints(),
-                                    onPressed: scope.onBack,
-                                  ),
-                                  const SizedBox(width: 4),
-                                  IconButton(
-                                    tooltip: 'Forward',
-                                    icon: const Icon(Symbols.arrow_forward),
-                                    iconSize: 18,
-                                    visualDensity: VisualDensity.compact,
-                                    padding: EdgeInsets.zero,
-                                    constraints: const BoxConstraints(),
-                                    onPressed: scope.onForward,
-                                  ),
-                                  const SizedBox(width: 8),
-                                ],
-                                WorkItemLinkWithParentsRow(workItem),
+                      appBar: AppBar(
+                        backgroundColor: widget.isPartOfDialog ? Colors.transparent : null,
+                        // Tall enough for a one-line title as before; grows by
+                        // exactly one more line's height when the summary needs
+                        // a second one, rather than letting it clip.
+                        toolbarHeight: kToolbarHeight + 10 + (titleLineMetrics.length.clamp(1, 2) - 1) * titleLineHeight,
+                        title: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            DefaultTextStyle(
+                              style: Theme.of(context).textTheme.bodyMedium ?? TextStyle(),
+                              child: Row(
+                                children: [
+                                  // Present only inside a work item tab, which is
+                                  // the one place "back" and "forward" mean
+                                  // anything — a dialog or an inline preview has
+                                  // no history of its own to step through.
+                                  if (IssueNavigationScope.maybeOf(context) case final scope? when scope.hasHistory) ...[
+                                    IconButton(
+                                      tooltip: 'Back',
+                                      icon: const Icon(Symbols.arrow_back),
+                                      iconSize: 18,
+                                      visualDensity: VisualDensity.compact,
+                                      padding: EdgeInsets.zero,
+                                      constraints: const BoxConstraints(),
+                                      onPressed: scope.onBack,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    IconButton(
+                                      tooltip: 'Forward',
+                                      icon: const Icon(Symbols.arrow_forward),
+                                      iconSize: 18,
+                                      visualDensity: VisualDensity.compact,
+                                      padding: EdgeInsets.zero,
+                                      constraints: const BoxConstraints(),
+                                      onPressed: scope.onForward,
+                                    ),
+                                    const SizedBox(width: 8),
+                                  ],
+                                  WorkItemLinkWithParentsRow(workItem),
 
-                                StatusTransitionButton(child: JiraWorkItemStatusIndicator(issue: workItem)),
+                                  StatusTransitionButton(child: JiraWorkItemStatusIndicator(issue: workItem)),
+                                ],
+                              ),
+                            ),
+                            // Double-click or F2 to edit; an edit button on the
+                            // title had nowhere good to sit.
+                            EditableField(
+                              fieldId: 'summary',
+                              currentValue: workItem['fields']['summary'],
+                              panelWidth: 480,
+                              showButton: false,
+                              opener: _summaryOpener,
+                              child: isTitleTruncated ? Tooltip(message: summary, child: titleText) : titleText,
+                            ),
+                          ],
+                        ),
+                        actionsPadding: EdgeInsets.only(right: 8),
+                        actions: [
+                          MenuAnchor(
+                            menuChildren: [
+                              MenuItemButton(
+                                onPressed: _refresh,
+                                leadingIcon: const Icon(Symbols.refresh),
+                                child: const Text('Refresh'),
+                              ),
+                              MenuItemButton(
+                                onPressed: () => keepForLater(context),
+                                leadingIcon: Transform.rotate(
+                                  angle: pi / 4,
+                                  child: const Icon(Symbols.push_pin),
+                                ),
+                                child: const Text('Pin'),
+                              ),
+                              MenuItemButton(
+                                onPressed: () => addToTasks(context),
+                                leadingIcon: const Icon(Symbols.assignment_add),
+                                child: AddToTasksLabel(workItem: widget.workItem),
+                              ),
+                              MenuItemButton(
+                                onPressed: () => viewInBrowser(context),
+                                leadingIcon: const Icon(Symbols.open_in_browser),
+                                child: const Text('View in browser'),
+                              ),
+                            ],
+                            builder: (context, controller, child) {
+                              return IconButton(
+                                icon: const Icon(Symbols.more_vert),
+                                onPressed: () {
+                                  controller.isOpen ? controller.close() : controller.open();
+                                },
+                              );
+                            },
+                          ),
+                        ],
+                        bottom: TabBar(tabs: tabsFor(workItem), controller: tabController),
+                      ),
+                      body: Column(
+                        children: [
+                          // Always two pixels tall, filled only while refreshing,
+                          // so the tabs below do not jump as it comes and goes.
+                          SizedBox(height: 2, child: isRefreshing ? const LinearProgressIndicator(minHeight: 2) : null),
+                          Expanded(
+                            child: TabBarView(
+                              controller: tabController,
+                              physics: NeverScrollableScrollPhysics(),
+                              children: [
+                                HistoryPage(workItem: workItem),
+                                CommentsPage(workItem: workItem),
+                                JiraWorkItemDetailsView(workItem: workItem),
+                                AdvancedDataView(workItem: workItem),
                               ],
                             ),
                           ),
-                          EditableField(
-                            fieldId: 'summary',
-                            currentValue: workItem['fields']['summary'],
-                            panelWidth: 480,
-                            child: isTitleTruncated ? Tooltip(message: summary, child: titleText) : titleText,
-                          ),
                         ],
                       ),
-                      actionsPadding: EdgeInsets.only(right: 8),
-                      actions: [
-                        MenuAnchor(
-                          menuChildren: [
-                            MenuItemButton(
-                              onPressed: _refresh,
-                              leadingIcon: const Icon(Symbols.refresh),
-                              child: const Text('Refresh'),
-                            ),
-                            MenuItemButton(
-                              onPressed: () => keepForLater(context),
-                              leadingIcon: Transform.rotate(
-                                angle: pi / 4,
-                                child: const Icon(Symbols.push_pin),
-                              ),
-                              child: const Text('Pin'),
-                            ),
-                            MenuItemButton(
-                              onPressed: () => addToTasks(context),
-                              leadingIcon: const Icon(Symbols.assignment_add),
-                              child: AddToTasksLabel(workItem: widget.workItem),
-                            ),
-                            MenuItemButton(
-                              onPressed: () => viewInBrowser(context),
-                              leadingIcon: const Icon(Symbols.open_in_browser),
-                              child: const Text('View in browser'),
-                            ),
-                          ],
-                          builder: (context, controller, child) {
-                            return IconButton(
-                              icon: const Icon(Symbols.more_vert),
-                              onPressed: () {
-                                controller.isOpen ? controller.close() : controller.open();
-                              },
-                            );
-                          },
-                        ),
-                      ],
-                      bottom: TabBar(tabs: tabsFor(workItem), controller: tabController),
-                    ),
-                    body: Column(
-                      children: [
-                        // Always two pixels tall, filled only while refreshing,
-                        // so the tabs below do not jump as it comes and goes.
-                        SizedBox(height: 2, child: isRefreshing ? const LinearProgressIndicator(minHeight: 2) : null),
-                        Expanded(
-                          child: TabBarView(
-                            controller: tabController,
-                            physics: NeverScrollableScrollPhysics(),
-                            children: [
-                              HistoryPage(workItem: workItem),
-                              CommentsPage(workItem: workItem),
-                              JiraWorkItemDetailsView(workItem: workItem),
-                              AdvancedDataView(workItem: workItem),
-                            ],
-                          ),
-                        ),
-                      ],
                     ),
                   ),
                 ),

@@ -20,11 +20,24 @@ import 'work_item_edit_scope.dart';
 /// itself, when wrapped with [inlineButton]; anything else gets it floated over
 /// its top-right corner.
 ///
+/// A field that reads better without a button on it — the issue's summary,
+/// its title — sets [showButton] to false instead: its editor then opens on a
+/// double-click, or through an [opener] (a keyboard shortcut).
+///
 /// Anything else — no edit scope above it, metadata still loading, a field
 /// this user may not touch, one with no editor yet — gets [child] back
 /// untouched, so wrapping a field costs nothing where it cannot be edited.
 class EditableField extends StatelessWidget {
-  const EditableField({super.key, required this.fieldId, required this.currentValue, required this.child, this.panelWidth = 360, this.inlineButton = false});
+  const EditableField({
+    super.key,
+    required this.fieldId,
+    required this.currentValue,
+    required this.child,
+    this.panelWidth = 360,
+    this.inlineButton = false,
+    this.showButton = true,
+    this.opener,
+  });
 
   final String fieldId;
 
@@ -38,6 +51,12 @@ class EditableField extends StatelessWidget {
   /// [EditFieldButton.maybeOf], instead of having it floated over it.
   final bool inlineButton;
 
+  /// False for a field edited by double-clicking it, with no button at all.
+  final bool showButton;
+
+  /// Opens the editor from outside the field, while it can be edited.
+  final EditableFieldOpener? opener;
+
   @override
   Widget build(BuildContext context) {
     final scope = WorkItemEditScope.maybeOf(context);
@@ -48,20 +67,56 @@ class EditableField extends StatelessWidget {
         final meta = snapshot.data?[fieldId];
         // Rich text is edited in its own panel (RichTextFieldPanel), not here.
         if (meta == null || !meta.kind.opensInPopover) return child;
-        return _EditableFieldShell(meta: meta, scope: scope, currentValue: currentValue, panelWidth: panelWidth, inlineButton: inlineButton, child: child);
+        return _EditableFieldShell(
+          meta: meta,
+          scope: scope,
+          currentValue: currentValue,
+          panelWidth: panelWidth,
+          inlineButton: inlineButton,
+          showButton: showButton,
+          opener: opener,
+          child: child,
+        );
       },
     );
   }
 }
 
+/// Opens an [EditableField]'s editor from outside it, such as from a keyboard
+/// shortcut. Does nothing while the field is not editable — its metadata
+/// still loading, or the user not allowed to change it.
+class EditableFieldOpener {
+  VoidCallback? _open;
+
+  /// Opens the editor (leaving it open if it already is). False when there
+  /// was no editable field to open.
+  bool open() {
+    final open = _open;
+    if (open == null) return false;
+    open();
+    return true;
+  }
+}
+
 class _EditableFieldShell extends StatefulWidget {
-  const _EditableFieldShell({required this.meta, required this.scope, required this.currentValue, required this.panelWidth, required this.inlineButton, required this.child});
+  const _EditableFieldShell({
+    required this.meta,
+    required this.scope,
+    required this.currentValue,
+    required this.panelWidth,
+    required this.inlineButton,
+    required this.showButton,
+    required this.opener,
+    required this.child,
+  });
 
   final EditableFieldMeta meta;
   final WorkItemEditScope scope;
   final Object? currentValue;
   final double panelWidth;
   final bool inlineButton;
+  final bool showButton;
+  final EditableFieldOpener? opener;
   final Widget child;
 
   @override
@@ -85,6 +140,11 @@ class _EditableFieldShellState extends State<_EditableFieldShell> {
     _update();
   }
 
+  void _open() {
+    if (!_popover.isShowing) _popover.show();
+    _update();
+  }
+
   void _close() {
     if (_popover.isShowing) _popover.hide();
     _update();
@@ -96,7 +156,29 @@ class _EditableFieldShellState extends State<_EditableFieldShell> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    widget.opener?._open = _open;
+  }
+
+  @override
+  void didUpdateWidget(_EditableFieldShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.opener != widget.opener) {
+      _detach(oldWidget.opener);
+      widget.opener?._open = _open;
+    }
+  }
+
+  // Only if still this field's: a field rebuilt in its place may have taken
+  // the opener over already.
+  void _detach(EditableFieldOpener? opener) {
+    if (opener != null && opener._open == _open) opener._open = null;
+  }
+
+  @override
   void dispose() {
+    _detach(widget.opener);
     _showButton.dispose();
     super.dispose();
   }
@@ -112,22 +194,24 @@ class _EditableFieldShellState extends State<_EditableFieldShell> {
       width: widget.panelWidth,
       onClosed: _update,
       panelBuilder: (context) => FieldEditorPanel(meta: widget.meta, scope: widget.scope, currentValue: widget.currentValue, onDone: _close),
-      child: MouseRegion(
-        onEnter: (_) => _hover(true),
-        onExit: (_) => _hover(false),
-        child: widget.inlineButton
-            ? EditFieldButton(button: _button, child: widget.child)
-            : Stack(
-                // The field keeps exactly the constraints it had unwrapped — a
-                // loose stack would let a field its parent stretched shrink to
-                // its content.
-                fit: StackFit.passthrough,
-                children: [
-                  widget.child,
-                  Positioned(top: 0, right: 0, child: _button),
-                ],
-              ),
-      ),
+      child: !widget.showButton
+          ? GestureDetector(onDoubleTap: _open, child: widget.child)
+          : MouseRegion(
+              onEnter: (_) => _hover(true),
+              onExit: (_) => _hover(false),
+              child: widget.inlineButton
+                  ? EditFieldButton(button: _button, child: widget.child)
+                  : Stack(
+                      // The field keeps exactly the constraints it had unwrapped — a
+                      // loose stack would let a field its parent stretched shrink to
+                      // its content.
+                      fit: StackFit.passthrough,
+                      children: [
+                        widget.child,
+                        Positioned(top: 0, right: 0, child: _button),
+                      ],
+                    ),
+            ),
     );
   }
 }
