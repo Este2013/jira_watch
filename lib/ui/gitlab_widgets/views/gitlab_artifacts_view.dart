@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:jira_watcher/ui/utils/widgets/key_target.dart';
 import 'package:jira_watcher/dao/gitlab_dao.dart';
 import 'package:jira_watcher/dao/gitlab_download_service.dart';
 import 'package:jira_watcher/models/data_model.dart';
@@ -26,45 +27,46 @@ class _GitLabArtifactsViewState extends State<GitLabArtifactsView> {
   int _reloadToken = 0;
 
   @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        child: Row(
-          children: [
-            Text(
-              'Jobs that produced downloadable artifacts',
-              style: Theme.of(context).textTheme.bodyMedium!.copyWith(color: Theme.of(context).hintColor),
-            ),
-            const Spacer(),
-            IconButton(
-              tooltip: 'Refresh',
-              icon: const Icon(Symbols.refresh),
-              onPressed: () => setState(() => _reloadToken++),
-            ),
-          ],
+  Widget build(BuildContext context) => KeyTarget(
+    bindings: [KeyTargetBinding.refresh(() => setState(() => _reloadToken++))],
+    child: Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(
+            children: [
+              Text(
+                'Jobs that produced downloadable artifacts',
+                style: Theme.of(context).textTheme.bodyMedium!.copyWith(color: Theme.of(context).hintColor),
+              ),
+              const Spacer(),
+              IconButton(
+                tooltip: 'Refresh',
+                icon: const Icon(Symbols.refresh),
+                onPressed: () => setState(() => _reloadToken++),
+              ),
+            ],
+          ),
         ),
-      ),
-      const Divider(height: 1),
-      Expanded(
-        child: GitLabPaginatedList(
-          key: ValueKey('artifacts|${widget.tab.projectId}|$_reloadToken'),
-          emptyMessage: 'No jobs with artifacts found.',
-          separated: true,
-          // GitLab has no "only jobs with artifacts" filter, so pages are fetched
-          // whole and filtered client-side. A page can legitimately come back
-          // empty after filtering; the list widget handles that by fetching on.
-          fetchPage: (page) async {
-            final result = await DataModel().gitlab.jobs(widget.tab.projectId, page: page);
-            final withArtifacts = result.items
-                .where((j) => ((j as Map)['artifacts'] as List?)?.any((a) => (a as Map)['file_type'] == 'archive') ?? false)
-                .toList();
-            return GitLabPage<dynamic>(items: withArtifacts, nextPage: result.nextPage);
-          },
-          itemBuilder: (context, job, _) => GitLabJobRow(tab: widget.tab, job: job),
+        const Divider(height: 1),
+        Expanded(
+          child: GitLabPaginatedList(
+            key: ValueKey('artifacts|${widget.tab.projectId}|$_reloadToken'),
+            emptyMessage: 'No jobs with artifacts found.',
+            separated: true,
+            // GitLab has no "only jobs with artifacts" filter, so pages are fetched
+            // whole and filtered client-side. A page can legitimately come back
+            // empty after filtering; the list widget handles that by fetching on.
+            fetchPage: (page) async {
+              final result = await DataModel().gitlab.jobs(widget.tab.projectId, page: page);
+              final withArtifacts = result.items.where((j) => ((j as Map)['artifacts'] as List?)?.any((a) => (a as Map)['file_type'] == 'archive') ?? false).toList();
+              return GitLabPage<dynamic>(items: withArtifacts, nextPage: result.nextPage);
+            },
+            itemBuilder: (context, job, _) => GitLabJobRow(tab: widget.tab, job: job),
+          ),
         ),
-      ),
-    ],
+      ],
+    ),
   );
 }
 

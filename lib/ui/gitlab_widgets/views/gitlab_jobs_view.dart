@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:jira_watcher/ui/utils/widgets/key_target.dart';
 import 'package:jira_watcher/models/data_model.dart';
 import 'package:jira_watcher/models/gitlab_tabs_model.dart';
 import 'package:jira_watcher/ui/gitlab_widgets/gitlab_paginated_list.dart';
@@ -31,55 +32,58 @@ class _GitLabJobsViewState extends State<GitLabJobsView> {
   }
 
   @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        child: Row(
-          spacing: 8,
-          children: [
-            DropdownMenu<String?>(
-              initialSelection: _scope,
-              enableSearch: false,
-              requestFocusOnTap: false,
-              label: const Text('Status'),
-              dropdownMenuEntries: [
-                for (final scope in _scopeOptions)
-                  DropdownMenuEntry(
-                    value: scope,
-                    label: scope == null ? 'Any status' : GitLabStatus.from(scope).label,
-                    leadingIcon: scope == null ? null : Icon(GitLabStatus.from(scope).icon, size: 18, color: GitLabStatus.from(scope).color),
-                  ),
-              ],
-              onSelected: (value) => setState(() {
-                _scope = value;
-                _reloadToken++;
-              }),
-            ),
-            const Spacer(),
-            IconButton(
-              tooltip: 'Refresh',
-              icon: const Icon(Symbols.refresh),
-              onPressed: () => setState(() => _reloadToken++),
-            ),
-          ],
-        ),
-      ),
-      const Divider(height: 1),
-      Expanded(
-        child: GitLabPaginatedList(
-          key: ValueKey('jobs|${widget.tab.projectId}|$_scope|$_reloadToken'),
-          emptyMessage: 'No jobs match this filter.',
-          separated: true,
-          fetchPage: (page) => DataModel().gitlab.jobs(
-            widget.tab.projectId,
-            page: page,
-            scope: _scope == null ? null : [_scope!],
+  Widget build(BuildContext context) => KeyTarget(
+    bindings: [KeyTargetBinding.refresh(() => setState(() => _reloadToken++))],
+    child: Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(
+            spacing: 8,
+            children: [
+              DropdownMenu<String?>(
+                initialSelection: _scope,
+                enableSearch: false,
+                requestFocusOnTap: false,
+                label: const Text('Status'),
+                dropdownMenuEntries: [
+                  for (final scope in _scopeOptions)
+                    DropdownMenuEntry(
+                      value: scope,
+                      label: scope == null ? 'Any status' : GitLabStatus.from(scope).label,
+                      leadingIcon: scope == null ? null : Icon(GitLabStatus.from(scope).icon, size: 18, color: GitLabStatus.from(scope).color),
+                    ),
+                ],
+                onSelected: (value) => setState(() {
+                  _scope = value;
+                  _reloadToken++;
+                }),
+              ),
+              const Spacer(),
+              IconButton(
+                tooltip: 'Refresh',
+                icon: const Icon(Symbols.refresh),
+                onPressed: () => setState(() => _reloadToken++),
+              ),
+            ],
           ),
-          itemBuilder: (context, job, _) => GitLabJobRow(tab: widget.tab, job: job),
         ),
-      ),
-    ],
+        const Divider(height: 1),
+        Expanded(
+          child: GitLabPaginatedList(
+            key: ValueKey('jobs|${widget.tab.projectId}|$_scope|$_reloadToken'),
+            emptyMessage: 'No jobs match this filter.',
+            separated: true,
+            fetchPage: (page) => DataModel().gitlab.jobs(
+              widget.tab.projectId,
+              page: page,
+              scope: _scope == null ? null : [_scope!],
+            ),
+            itemBuilder: (context, job, _) => GitLabJobRow(tab: widget.tab, job: job),
+          ),
+        ),
+      ],
+    ),
   );
 }
 

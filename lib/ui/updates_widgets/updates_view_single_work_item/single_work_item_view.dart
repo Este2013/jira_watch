@@ -15,6 +15,7 @@ import 'package:jira_watcher/ui/updates_widgets/issue_ui_elements.dart';
 import 'package:jira_watcher/ui/updates_widgets/updates_home_view.dart';
 import 'package:jira_watcher/ui/updates_widgets/updates_view_single_work_item/work_item_history_view.dart';
 import 'package:jira_watcher/ui/utils/json_viewer.dart';
+import 'package:jira_watcher/ui/utils/widgets/key_target.dart';
 import 'package:loggy/loggy.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -23,7 +24,6 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../utils/under_constuction_notice.dart';
 import 'custom_fields_view.dart';
 import 'field_editing/editable_field.dart';
-import 'field_editing/f2_edit_shortcut.dart';
 import 'field_editing/rich_text_drafts.dart';
 import 'field_editing/status_transition_button.dart';
 import 'field_editing/work_item_edit_scope.dart';
@@ -188,8 +188,15 @@ class _SingleJiraWorkItemViewState extends State<SingleJiraWorkItemView> with Ti
                 editMeta: _editMetaFor(workItem.key ?? widget.workItem.key!),
                 onSaved: _refresh,
                 drafts: _drafts,
-                child: F2EditShortcut(
-                  opener: _summaryOpener,
+                // F2 edits the summary, F5 refreshes. Preferred over a list
+                // beside it: the issue opened is what a refresh is wanted
+                // for, unless the list was the last thing clicked.
+                child: KeyTarget(
+                  preferred: true,
+                  bindings: [
+                    KeyTargetBinding(LogicalKeyboardKey.f2, _summaryOpener.open),
+                    KeyTargetBinding.refresh(_refresh),
+                  ],
                   child: DefaultTabController(
                     length: 4,
 

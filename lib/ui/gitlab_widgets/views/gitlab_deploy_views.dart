@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
+import 'package:jira_watcher/ui/utils/widgets/key_target.dart';
 import 'package:jira_watcher/dao/gitlab_dao.dart';
 import 'package:jira_watcher/models/data_model.dart';
 import 'package:jira_watcher/models/gitlab_tabs_model.dart';
@@ -23,32 +24,35 @@ class _GitLabReleasesViewState extends State<GitLabReleasesView> {
   int _reloadToken = 0;
 
   @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        child: Row(
-          children: [
-            const Spacer(),
-            IconButton(
-              tooltip: 'Refresh',
-              icon: const Icon(Symbols.refresh),
-              onPressed: () => setState(() => _reloadToken++),
-            ),
-          ],
+  Widget build(BuildContext context) => KeyTarget(
+    bindings: [KeyTargetBinding.refresh(() => setState(() => _reloadToken++))],
+    child: Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(
+            children: [
+              const Spacer(),
+              IconButton(
+                tooltip: 'Refresh',
+                icon: const Icon(Symbols.refresh),
+                onPressed: () => setState(() => _reloadToken++),
+              ),
+            ],
+          ),
         ),
-      ),
-      const Divider(height: 1),
-      Expanded(
-        child: GitLabPaginatedList(
-          key: ValueKey('releases|${widget.tab.projectId}|$_reloadToken'),
-          emptyMessage: 'This project has no releases.',
-          separated: true,
-          fetchPage: (page) => DataModel().gitlab.releases(widget.tab.projectId, page: page),
-          itemBuilder: (context, release, _) => _ReleaseRow(release: release),
+        const Divider(height: 1),
+        Expanded(
+          child: GitLabPaginatedList(
+            key: ValueKey('releases|${widget.tab.projectId}|$_reloadToken'),
+            emptyMessage: 'This project has no releases.',
+            separated: true,
+            fetchPage: (page) => DataModel().gitlab.releases(widget.tab.projectId, page: page),
+            itemBuilder: (context, release, _) => _ReleaseRow(release: release),
+          ),
         ),
-      ),
-    ],
+      ],
+    ),
   );
 }
 
@@ -188,45 +192,48 @@ class _GitLabFeatureFlagsViewState extends State<GitLabFeatureFlagsView> {
   int _reloadToken = 0;
 
   @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        child: Row(
-          children: [
-            Text(
-              'Read-only. Flags are edited on GitLab.',
-              style: Theme.of(context).textTheme.bodySmall!.copyWith(color: Theme.of(context).hintColor),
-            ),
-            const Spacer(),
-            IconButton(
-              tooltip: 'Open feature flags on GitLab',
-              icon: const Icon(Symbols.open_in_browser),
-              onPressed: () => launchUrl(
-                Uri.https(GitLabDao().host, '/${widget.tab.pathWithNamespace}/-/feature_flags'),
+  Widget build(BuildContext context) => KeyTarget(
+    bindings: [KeyTargetBinding.refresh(() => setState(() => _reloadToken++))],
+    child: Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(
+            children: [
+              Text(
+                'Read-only. Flags are edited on GitLab.',
+                style: Theme.of(context).textTheme.bodySmall!.copyWith(color: Theme.of(context).hintColor),
               ),
-            ),
-            IconButton(
-              tooltip: 'Refresh',
-              icon: const Icon(Symbols.refresh),
-              onPressed: () => setState(() => _reloadToken++),
-            ),
-          ],
+              const Spacer(),
+              IconButton(
+                tooltip: 'Open feature flags on GitLab',
+                icon: const Icon(Symbols.open_in_browser),
+                onPressed: () => launchUrl(
+                  Uri.https(GitLabDao().host, '/${widget.tab.pathWithNamespace}/-/feature_flags'),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Refresh',
+                icon: const Icon(Symbols.refresh),
+                onPressed: () => setState(() => _reloadToken++),
+              ),
+            ],
+          ),
         ),
-      ),
-      const Divider(height: 1),
-      Expanded(
-        child: GitLabPaginatedList(
-          key: ValueKey('flags|${widget.tab.projectId}|$_reloadToken'),
-          // Listing flags needs at least the Developer role, so an empty list and
-          // a permission error are different things worth wording differently.
-          emptyMessage: 'No feature flags, or your role cannot see them (Developer or above is required).',
-          separated: true,
-          fetchPage: (page) => DataModel().gitlab.featureFlags(widget.tab.projectId, page: page),
-          itemBuilder: (context, flag, _) => _FeatureFlagRow(flag: flag),
+        const Divider(height: 1),
+        Expanded(
+          child: GitLabPaginatedList(
+            key: ValueKey('flags|${widget.tab.projectId}|$_reloadToken'),
+            // Listing flags needs at least the Developer role, so an empty list and
+            // a permission error are different things worth wording differently.
+            emptyMessage: 'No feature flags, or your role cannot see them (Developer or above is required).',
+            separated: true,
+            fetchPage: (page) => DataModel().gitlab.featureFlags(widget.tab.projectId, page: page),
+            itemBuilder: (context, flag, _) => _FeatureFlagRow(flag: flag),
+          ),
         ),
-      ),
-    ],
+      ],
+    ),
   );
 }
 
@@ -263,8 +270,7 @@ class _FeatureFlagRow extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontWeight: FontWeight.w500, fontFamily: 'RobotoMono'),
                 ),
-                if (description != null && description.isNotEmpty)
-                  Text(description, maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodySmall),
+                if (description != null && description.isNotEmpty) Text(description, maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodySmall),
                 if (strategies.isNotEmpty)
                   Wrap(
                     spacing: 6,

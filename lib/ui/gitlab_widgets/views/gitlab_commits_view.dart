@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:jira_watcher/ui/utils/widgets/key_target.dart';
 import 'package:jira_watcher/models/data_model.dart';
 import 'package:jira_watcher/models/gitlab_tabs_model.dart';
 import 'package:jira_watcher/ui/gitlab_widgets/gitlab_images.dart';
@@ -58,46 +59,49 @@ class _GitLabCommitsViewState extends State<GitLabCommitsView> {
   });
 
   @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        child: Row(
-          spacing: 8,
-          children: [
-            GitLabRefField(
-              projectId: widget.tab.projectId,
-              controller: _refController,
-              label: 'Branch or tag (default branch if empty)',
-              width: 320,
-              onSubmitted: _selectRef,
-            ),
-            Expanded(
-              child: GitLabQuickBranchChips(tab: widget.tab, currentValue: _ref, onResolved: _selectRef),
-            ),
-            IconButton(
-              tooltip: 'Refresh',
-              icon: const Icon(Symbols.refresh),
-              onPressed: () => setState(() => _reloadToken++),
-            ),
-          ],
-        ),
-      ),
-      const Divider(height: 1),
-      Expanded(
-        child: GitLabPaginatedList(
-          key: ValueKey('commits|${widget.tab.projectId}|$_ref|$_reloadToken'),
-          emptyMessage: 'No commits found.',
-          separated: true,
-          fetchPage: (page) => DataModel().gitlab.commits(
-            widget.tab.projectId,
-            page: page,
-            ref: _ref.isEmpty ? null : _ref,
+  Widget build(BuildContext context) => KeyTarget(
+    bindings: [KeyTargetBinding.refresh(() => setState(() => _reloadToken++))],
+    child: Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(
+            spacing: 8,
+            children: [
+              GitLabRefField(
+                projectId: widget.tab.projectId,
+                controller: _refController,
+                label: 'Branch or tag (default branch if empty)',
+                width: 320,
+                onSubmitted: _selectRef,
+              ),
+              Expanded(
+                child: GitLabQuickBranchChips(tab: widget.tab, currentValue: _ref, onResolved: _selectRef),
+              ),
+              IconButton(
+                tooltip: 'Refresh',
+                icon: const Icon(Symbols.refresh),
+                onPressed: () => setState(() => _reloadToken++),
+              ),
+            ],
           ),
-          itemBuilder: (context, commit, _) => GitLabCommitRow(commit: commit),
         ),
-      ),
-    ],
+        const Divider(height: 1),
+        Expanded(
+          child: GitLabPaginatedList(
+            key: ValueKey('commits|${widget.tab.projectId}|$_ref|$_reloadToken'),
+            emptyMessage: 'No commits found.',
+            separated: true,
+            fetchPage: (page) => DataModel().gitlab.commits(
+              widget.tab.projectId,
+              page: page,
+              ref: _ref.isEmpty ? null : _ref,
+            ),
+            itemBuilder: (context, commit, _) => GitLabCommitRow(commit: commit),
+          ),
+        ),
+      ],
+    ),
   );
 }
 

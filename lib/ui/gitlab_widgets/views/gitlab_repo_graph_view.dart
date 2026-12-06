@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:jira_watcher/ui/utils/widgets/key_target.dart';
 import 'package:jira_watcher/models/data_model.dart';
 import 'package:jira_watcher/models/gitlab_tabs_model.dart';
 import 'package:jira_watcher/ui/gitlab_widgets/gitlab_paginated_list.dart';
@@ -64,6 +65,11 @@ class _GitLabRepoGraphViewState extends State<GitLabRepoGraphView> with UiLoggy 
   }
 
   /// Branch and tag heads, so commits can be labelled without a request per row.
+  void _refresh() {
+    _loadRefs();
+    setState(() => _reloadToken++);
+  }
+
   Future<void> _loadRefs() async {
     setState(() => _loadingRefs = true);
     final map = <String, List<({String name, bool isTag})>>{};
@@ -97,65 +103,65 @@ class _GitLabRepoGraphViewState extends State<GitLabRepoGraphView> with UiLoggy 
   }
 
   @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        child: Row(
-          spacing: 8,
-          children: [
-            GitLabRefField(
-              projectId: widget.tab.projectId,
-              controller: _refController,
-              label: 'Branch or tag (default branch if empty)',
-              width: 320,
-              onSubmitted: _selectRef,
-            ),
-            Expanded(
-              child: GitLabQuickBranchChips(tab: widget.tab, currentValue: _ref, onResolved: _selectRef),
-            ),
-            if (_loadingRefs)
-              const Padding(
-                padding: EdgeInsets.only(left: 4),
-                child: SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+  Widget build(BuildContext context) => KeyTarget(
+    bindings: [KeyTargetBinding.refresh(_refresh)],
+    child: Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(
+            spacing: 8,
+            children: [
+              GitLabRefField(
+                projectId: widget.tab.projectId,
+                controller: _refController,
+                label: 'Branch or tag (default branch if empty)',
+                width: 320,
+                onSubmitted: _selectRef,
               ),
-            Text(
-              '${_refsBySha.length} labelled commit${_refsBySha.length == 1 ? '' : 's'}',
-              style: Theme.of(context).textTheme.bodySmall!.copyWith(color: Theme.of(context).hintColor),
-            ),
-            IconButton(
-              tooltip: 'Refresh',
-              icon: const Icon(Symbols.refresh),
-              onPressed: () {
-                _loadRefs();
-                setState(() => _reloadToken++);
-              },
-            ),
-          ],
-        ),
-      ),
-      const Divider(height: 1),
-      Expanded(
-        child: GitLabPaginatedList(
-          key: ValueKey('graph|${widget.tab.projectId}|$_ref|$_reloadToken'),
-          emptyMessage: 'No commits found.',
-          fetchPage: (page) => DataModel().gitlab.commits(
-            widget.tab.projectId,
-            page: page,
-            ref: _ref.isEmpty ? null : _ref,
+              Expanded(
+                child: GitLabQuickBranchChips(tab: widget.tab, currentValue: _ref, onResolved: _selectRef),
+              ),
+              if (_loadingRefs)
+                const Padding(
+                  padding: EdgeInsets.only(left: 4),
+                  child: SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                ),
+              Text(
+                '${_refsBySha.length} labelled commit${_refsBySha.length == 1 ? '' : 's'}',
+                style: Theme.of(context).textTheme.bodySmall!.copyWith(color: Theme.of(context).hintColor),
+              ),
+              IconButton(
+                tooltip: 'Refresh',
+                icon: const Icon(Symbols.refresh),
+                onPressed: _refresh,
+              ),
+            ],
           ),
-          itemBuilder: (context, commit, index) {
-            final sha = commit['id'] as String? ?? '';
-            final parents = (commit['parent_ids'] as List?)?.length ?? 1;
-            return GitLabCommitRow(
-              commit: commit,
-              refBadges: _refsBySha[sha] ?? const [],
-              leading: _GraphGutter(isMerge: parents > 1, isFirst: index == 0),
-            );
-          },
         ),
-      ),
-    ],
+        const Divider(height: 1),
+        Expanded(
+          child: GitLabPaginatedList(
+            key: ValueKey('graph|${widget.tab.projectId}|$_ref|$_reloadToken'),
+            emptyMessage: 'No commits found.',
+            fetchPage: (page) => DataModel().gitlab.commits(
+              widget.tab.projectId,
+              page: page,
+              ref: _ref.isEmpty ? null : _ref,
+            ),
+            itemBuilder: (context, commit, index) {
+              final sha = commit['id'] as String? ?? '';
+              final parents = (commit['parent_ids'] as List?)?.length ?? 1;
+              return GitLabCommitRow(
+                commit: commit,
+                refBadges: _refsBySha[sha] ?? const [],
+                leading: _GraphGutter(isMerge: parents > 1, isFirst: index == 0),
+              );
+            },
+          ),
+        ),
+      ],
+    ),
   );
 }
 
@@ -234,10 +240,5 @@ class _GraphGutterPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_GraphGutterPainter oldDelegate) =>
-      oldDelegate.nodeColor != nodeColor ||
-      oldDelegate.lineColor != lineColor ||
-      oldDelegate.surfaceColor != surfaceColor ||
-      oldDelegate.isMerge != isMerge ||
-      oldDelegate.isFirst != isFirst;
+  bool shouldRepaint(_GraphGutterPainter oldDelegate) => oldDelegate.nodeColor != nodeColor || oldDelegate.lineColor != lineColor || oldDelegate.surfaceColor != surfaceColor || oldDelegate.isMerge != isMerge || oldDelegate.isFirst != isFirst;
 }

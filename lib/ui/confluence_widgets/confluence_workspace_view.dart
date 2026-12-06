@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:jira_watcher/ui/utils/widgets/key_target.dart';
 import 'package:jira_watcher/dao/confluence/confluence_api.dart';
 import 'package:jira_watcher/models/confluence_tabs_model.dart';
 import 'package:jira_watcher/models/data_model.dart';
@@ -120,7 +121,10 @@ class _ConfluenceSpaceViewState extends State<ConfluenceSpaceView> {
   /// simpler than threading a reload method into each, and it also drops any
   /// state they were holding — an open version history, a filter — which is
   /// what someone pressing refresh is asking for.
-  int _reloadToken = 0;
+  ///
+  /// One each, so F5 can reload just the tree or just the article.
+  int _treeReloadToken = 0;
+  int _articleReloadToken = 0;
 
   @override
   void initState() {
@@ -133,8 +137,7 @@ class _ConfluenceSpaceViewState extends State<ConfluenceSpaceView> {
   /// lookup fills both in, and it is skipped when there is nothing to learn.
   Future<void> _describeSpace() async {
     if (widget.tab.spaceId.isEmpty) return;
-    final hasUsableIcon =
-        widget.tab.iconEmoji != null || (widget.tab.iconPath != null && !ConfluenceApi.isUnauthenticatableIconPath(widget.tab.iconPath!));
+    final hasUsableIcon = widget.tab.iconEmoji != null || (widget.tab.iconPath != null && !ConfluenceApi.isUnauthenticatableIconPath(widget.tab.iconPath!));
     if (hasUsableIcon && widget.tab.spaceName.isNotEmpty && widget.tab.spaceKey.isNotEmpty) return;
 
     final api = ConfluenceApi();
@@ -157,7 +160,14 @@ class _ConfluenceSpaceViewState extends State<ConfluenceSpaceView> {
   void _goBack() => setState(() => _model.goBack(widget.tab));
   void _goForward() => setState(() => _model.goForward(widget.tab));
 
-  void _refreshTab() => setState(() => _reloadToken++);
+  void _refreshTab() => setState(() {
+    _treeReloadToken++;
+    _articleReloadToken++;
+  });
+
+  void _refreshTree() => setState(() => _treeReloadToken++);
+
+  void _refreshArticle() => setState(() => _articleReloadToken++);
 
   /// A link inside an article. Ctrl opens a new tab, Alt a preview dialog, and
   /// a plain click replaces the article in this tab.
@@ -192,81 +202,86 @@ class _ConfluenceSpaceViewState extends State<ConfluenceSpaceView> {
 
         return Row(
           children: [
-            SizedBox(
-              width: treeWidth,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(8, 10, 8, 0),
-                    child: Column(
-                      children: [
-                        // Centred, because the space is the heading of this
-                        // pane rather than one control among several.
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          spacing: 8,
-                          children: [
-                            ConfluenceSpaceIcon(path: widget.tab.iconPath, emoji: widget.tab.iconEmoji, size: 20, fallbackLabel: widget.tab.spaceName),
-                            Flexible(
-                              child: Text(
-                                widget.tab.spaceName,
-                                style: Theme.of(context).textTheme.titleSmall,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+            KeyTarget(
+              // F5 over the tree reloads it; anywhere else in the tab, the
+              // article.
+              bindings: [KeyTargetBinding.refresh(_refreshTree)],
+              child: SizedBox(
+                width: treeWidth,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 10, 8, 0),
+                      child: Column(
+                        children: [
+                          // Centred, because the space is the heading of this
+                          // pane rather than one control among several.
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            spacing: 8,
+                            children: [
+                              ConfluenceSpaceIcon(path: widget.tab.iconPath, emoji: widget.tab.iconEmoji, size: 20, fallbackLabel: widget.tab.spaceName),
+                              Flexible(
+                                child: Text(
+                                  widget.tab.spaceName,
+                                  style: Theme.of(context).textTheme.titleSmall,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
-                            ),
-                          ],
-                        ),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Row(
-                              children: [
-                                IconButton(
-                                  tooltip: 'Back',
-                                  icon: const Icon(Symbols.arrow_back),
-                                  visualDensity: VisualDensity.compact,
-                                  onPressed: widget.tab.canGoBack ? _goBack : null,
-                                ),
-                                IconButton(
-                                  tooltip: 'Forward',
-                                  icon: const Icon(Symbols.arrow_forward),
-                                  visualDensity: VisualDensity.compact,
-                                  onPressed: widget.tab.canGoForward ? _goForward : null,
-                                ),
-                              ],
-                            ),
-                            Row(
-                              children: [
-                                IconButton(
-                                  tooltip: 'Reload this tab',
-                                  icon: const Icon(Symbols.refresh),
-                                  visualDensity: VisualDensity.compact,
-                                  onPressed: _refreshTab,
-                                ),
-                                if (spaceUrl != null)
+                            ],
+                          ),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Row(
+                                children: [
                                   IconButton(
-                                    tooltip: 'Create a page on the website',
-                                    icon: const Icon(Symbols.add_circle),
+                                    tooltip: 'Back',
+                                    icon: const Icon(Symbols.arrow_back),
                                     visualDensity: VisualDensity.compact,
-                                    onPressed: () => launchUrl(Uri.parse('$spaceUrl/pages/createpage.action')),
+                                    onPressed: widget.tab.canGoBack ? _goBack : null,
                                   ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ],
+                                  IconButton(
+                                    tooltip: 'Forward',
+                                    icon: const Icon(Symbols.arrow_forward),
+                                    visualDensity: VisualDensity.compact,
+                                    onPressed: widget.tab.canGoForward ? _goForward : null,
+                                  ),
+                                ],
+                              ),
+                              Row(
+                                children: [
+                                  IconButton(
+                                    tooltip: 'Reload this tab',
+                                    icon: const Icon(Symbols.refresh),
+                                    visualDensity: VisualDensity.compact,
+                                    onPressed: _refreshTab,
+                                  ),
+                                  if (spaceUrl != null)
+                                    IconButton(
+                                      tooltip: 'Create a page on the website',
+                                      icon: const Icon(Symbols.add_circle),
+                                      visualDensity: VisualDensity.compact,
+                                      onPressed: () => launchUrl(Uri.parse('$spaceUrl/pages/createpage.action')),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  Expanded(
-                    child: ConfluencePageTree(
-                      key: ValueKey('tree|${widget.tab.tabId}|$_reloadToken'),
-                      tab: widget.tab,
-                      onOpen: (node) => _open(node.id, title: node.title),
+                    Expanded(
+                      child: ConfluencePageTree(
+                        key: ValueKey('tree|${widget.tab.tabId}|$_treeReloadToken'),
+                        tab: widget.tab,
+                        onOpen: (node) => _open(node.id, title: node.title),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
             _DragDivider(
@@ -275,21 +290,25 @@ class _ConfluenceSpaceViewState extends State<ConfluenceSpaceView> {
               }),
             ),
             Expanded(
-              child: widget.tab.pageId == null
-                  ? Center(
-                      child: Text('Pick an article from the tree.', style: TextStyle(color: Theme.of(context).hintColor)),
-                    )
-                  : ConfluenceArticleView(
-                      // Keyed so switching articles rebuilds the state rather
-                      // than showing the previous page's history panel.
-                      key: ValueKey('${widget.tab.pageId}|$_reloadToken'),
-                      pageId: widget.tab.pageId!,
-                      onOpenLink: _openLink,
-                      // The tab labels itself with the article, which is only
-                      // known once the page is in — a page reached by a link or
-                      // by going back was never named in the tree.
-                      onTitleResolved: (title) => setState(() => _model.describePage(widget.tab, title)),
-                    ),
+              child: KeyTarget(
+                preferred: true,
+                bindings: [KeyTargetBinding.refresh(_refreshArticle)],
+                child: widget.tab.pageId == null
+                    ? Center(
+                        child: Text('Pick an article from the tree.', style: TextStyle(color: Theme.of(context).hintColor)),
+                      )
+                    : ConfluenceArticleView(
+                        // Keyed so switching articles rebuilds the state rather
+                        // than showing the previous page's history panel.
+                        key: ValueKey('${widget.tab.pageId}|$_articleReloadToken'),
+                        pageId: widget.tab.pageId!,
+                        onOpenLink: _openLink,
+                        // The tab labels itself with the article, which is only
+                        // known once the page is in — a page reached by a link or
+                        // by going back was never named in the tree.
+                        onTitleResolved: (title) => setState(() => _model.describePage(widget.tab, title)),
+                      ),
+              ),
             ),
           ],
         );

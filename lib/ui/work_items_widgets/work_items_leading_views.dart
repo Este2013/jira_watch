@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:jira_watcher/models/data_model.dart';
 import 'package:jira_watcher/models/work_item_tabs_model.dart';
 import 'package:jira_watcher/ui/updates_widgets/updates_view_single_work_item/work_item_details_view.dart';
+import 'package:jira_watcher/ui/utils/widgets/key_target.dart';
 import 'package:jira_watcher/ui/utils/widgets/work_item_list_preview.dart';
 import 'package:jira_watcher/ui/work_items_widgets/dashboards_view.dart';
 import 'package:jira_watcher/ui/work_items_widgets/mind_map/mind_map_view.dart';
@@ -32,8 +33,17 @@ class WorkItemsLeadingViewContent extends StatelessWidget {
 /// The pinned work items: a permanent list, kept apart from the tabs, with
 /// whichever one is picked shown beside it — or in a dialog, when the window
 /// is too narrow to hold both (see [WorkItemListPreview]).
-class _PinnedWorkItemsView extends StatelessWidget {
+class _PinnedWorkItemsView extends StatefulWidget {
   const _PinnedWorkItemsView();
+
+  @override
+  State<_PinnedWorkItemsView> createState() => _PinnedWorkItemsViewState();
+}
+
+class _PinnedWorkItemsViewState extends State<_PinnedWorkItemsView> {
+  /// Bumped by F5 over the list, which has every tile fetch its work item
+  /// again.
+  int _generation = 0;
 
   /// The list is kept to a readable column rather than stretched across a
   /// wide window, the same as Confluence's own reading view.
@@ -49,20 +59,26 @@ class _PinnedWorkItemsView extends StatelessWidget {
     return WorkItemListPreview(
       availableKeys: keys,
       placeholder: '← Pick a pinned work item to read it here',
-      listBuilder: (selectedKey, onSelect) => Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: _maxListWidth),
-          child: ListView(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            children: [
-              for (final key in keys)
-                _PinnedTile(
-                  key: ValueKey(key),
-                  workItemKey: key,
-                  isSelected: key == selectedKey,
-                  onSelect: () => onSelect(key),
-                ),
-            ],
+      listBuilder: (selectedKey, onSelect) => KeyTarget(
+        bindings: [
+          KeyTargetBinding.refresh(() => setState(() => _generation++)),
+        ],
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: _maxListWidth),
+            child: ListView(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              children: [
+                for (final key in keys)
+                  _PinnedTile(
+                    key: ValueKey(key),
+                    workItemKey: key,
+                    generation: _generation,
+                    isSelected: key == selectedKey,
+                    onSelect: () => onSelect(key),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -91,9 +107,12 @@ class _NothingPinnedYet extends StatelessWidget {
 }
 
 class _PinnedTile extends StatefulWidget {
-  const _PinnedTile({super.key, required this.workItemKey, required this.isSelected, required this.onSelect});
+  const _PinnedTile({super.key, required this.workItemKey, required this.generation, required this.isSelected, required this.onSelect});
 
   final String workItemKey;
+
+  /// Changes when the list is refreshed, which fetches the work item again.
+  final int generation;
   final bool isSelected;
   final VoidCallback onSelect;
 
@@ -106,7 +125,14 @@ class _PinnedTileState extends State<_PinnedTile> {
   /// every time anything in the model moves — picking a different pin
   /// included — and a future built in `build` would re-request every pinned
   /// work item on every one of those.
-  late final Future<Map<String, dynamic>?> _workItem = DataModel().jiraApi.workItem(widget.workItemKey);
+  late Future<Map<String, dynamic>?> _workItem = DataModel().jiraApi.workItem(widget.workItemKey);
+
+  @override
+  void didUpdateWidget(_PinnedTile oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // The FutureBuilder keeps showing the tile as it was until this lands.
+    if (widget.generation != oldWidget.generation) _workItem = DataModel().jiraApi.workItem(widget.workItemKey);
+  }
 
   @override
   Widget build(BuildContext context) {

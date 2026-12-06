@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:jira_watcher/ui/utils/widgets/key_target.dart';
 import 'package:jira_watcher/dao/gitlab_dao.dart';
 import 'package:jira_watcher/models/data_model.dart';
 import 'package:jira_watcher/models/gitlab_tabs_model.dart';
@@ -168,39 +169,42 @@ class _GitLabProjectPickerDialogState extends State<GitLabProjectPickerDialog> w
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text('Open a GitLab project'),
-    constraints: BoxConstraints(maxWidth: 650, maxHeight: 650),
-    actions: [TextButton(onPressed: Navigator.of(context).pop, child: Text('Cancel'))],
-    content: SizedBox(
-      width: 600,
-      child: Column(
-        children: [
-          TextField(
-            autofocus: true,
-            controller: _searchController,
-            onChanged: _onSearchChanged,
-            decoration: InputDecoration(
-              prefixIcon: Icon(Symbols.search),
-              labelText: 'Search projects on ${GitLabDao().host}',
-              suffixIcon: _isSearching
-                  ? IconButton(
-                      icon: Icon(Symbols.close),
-                      tooltip: 'Clear search',
-                      onPressed: () {
-                        _searchController.clear();
-                        _reload();
-                      },
-                    )
-                  : null,
+  Widget build(BuildContext context) => KeyTarget(
+    bindings: [KeyTargetBinding.refresh(_reload)],
+    child: AlertDialog(
+      title: Text('Open a GitLab project'),
+      constraints: BoxConstraints(maxWidth: 650, maxHeight: 650),
+      actions: [TextButton(onPressed: Navigator.of(context).pop, child: Text('Cancel'))],
+      content: SizedBox(
+        width: 600,
+        child: Column(
+          children: [
+            TextField(
+              autofocus: true,
+              controller: _searchController,
+              onChanged: _onSearchChanged,
+              decoration: InputDecoration(
+                prefixIcon: Icon(Symbols.search),
+                labelText: 'Search projects on ${GitLabDao().host}',
+                suffixIcon: _isSearching
+                    ? IconButton(
+                        icon: Icon(Symbols.close),
+                        tooltip: 'Clear search',
+                        onPressed: () {
+                          _searchController.clear();
+                          _reload();
+                        },
+                      )
+                    : null,
+              ),
             ),
-          ),
-          SizedBox(height: 8),
-          _breadcrumb(),
-          Divider(),
-          if (_error != null) _errorCard(),
-          Expanded(child: _list()),
-        ],
+            SizedBox(height: 8),
+            _breadcrumb(),
+            Divider(),
+            if (_error != null) _errorCard(),
+            Expanded(child: _list()),
+          ],
+        ),
       ),
     ),
   );
@@ -267,9 +271,7 @@ class _GitLabProjectPickerDialogState extends State<GitLabProjectPickerDialog> w
           return Padding(
             padding: const EdgeInsets.all(16),
             child: Center(
-              child: _isLoading
-                  ? const CircularProgressIndicator(strokeWidth: 2)
-                  : FilledButton(onPressed: _fetchMore, child: Text('Load more')),
+              child: _isLoading ? const CircularProgressIndicator(strokeWidth: 2) : FilledButton(onPressed: _fetchMore, child: Text('Load more')),
             ),
           );
         }

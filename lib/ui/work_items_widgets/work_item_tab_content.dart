@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:jira_watcher/ui/utils/widgets/key_target.dart';
 import 'package:jira_watcher/models/data_model.dart';
 import 'package:jira_watcher/models/jira_work_item_data.dart';
 import 'package:jira_watcher/models/settings_model.dart';
@@ -122,44 +123,49 @@ class _WorkItemSearchTabContentState extends State<WorkItemSearchTabContent> {
   void _pick(String key) => WorkItemTabsModel().resolveSearchTab(widget.tab, key);
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        PropertyFilterRow(
-          query: _query,
-          onQueryChanged: _onQueryChanged,
-          searchField: TextField(
-            controller: _controller,
-            autofocus: true,
-            onChanged: _onChanged,
-            decoration: const InputDecoration(
-              isDense: true,
-              border: OutlineInputBorder(),
-              prefixIcon: Icon(Symbols.search),
-              hintText: 'Search by key or text — pick a work item to open it in this tab',
+  Widget build(BuildContext context) => KeyTarget(
+    bindings: [
+      KeyTargetBinding.refresh(() => setState(() => _resultsFuture = _search())),
+    ],
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          PropertyFilterRow(
+            query: _query,
+            onQueryChanged: _onQueryChanged,
+            searchField: TextField(
+              controller: _controller,
+              autofocus: true,
+              onChanged: _onChanged,
+              decoration: const InputDecoration(
+                isDense: true,
+                border: OutlineInputBorder(),
+                prefixIcon: Icon(Symbols.search),
+                hintText: 'Search by key or text — pick a work item to open it in this tab',
+              ),
             ),
           ),
-        ),
-        const SizedBox(height: 8),
-        const Divider(height: 1),
-        Expanded(
-          child: FutureBuilder<List>(
-            future: _resultsFuture,
-            builder: (context, snapshot) {
-              if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
-              final items = snapshot.data!;
-              if (items.isEmpty) {
-                return Center(
-                  child: Text('Nothing matches', style: TextStyle(color: Theme.of(context).hintColor)),
-                );
-              }
-              return ListView(children: [for (final item in items) IssueLinkTile(item, onSelect: _pick)]);
-            },
+          const SizedBox(height: 8),
+          const Divider(height: 1),
+          Expanded(
+            child: FutureBuilder<List>(
+              future: _resultsFuture,
+              builder: (context, snapshot) {
+                if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+                final items = snapshot.data!;
+                if (items.isEmpty) {
+                  return Center(
+                    child: Text('Nothing matches', style: TextStyle(color: Theme.of(context).hintColor)),
+                  );
+                }
+                return ListView(children: [for (final item in items) IssueLinkTile(item, onSelect: _pick)]);
+              },
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     ),
   );
 }

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:jira_watcher/ui/utils/widgets/key_target.dart';
 import 'package:jira_watcher/models/data_model.dart';
 import 'package:jira_watcher/models/gitlab_quick_branches_model.dart';
 import 'package:jira_watcher/models/gitlab_tabs_model.dart';
@@ -140,61 +141,63 @@ class _GitLabBranchesViewState extends State<GitLabBranchesView> {
   }
 
   @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        child: Row(
-          spacing: 8,
-          children: [
-            SizedBox(
-              width: 300,
-              child: TextField(
-                controller: _searchController,
-                onChanged: _onSearchChanged,
-                decoration: const InputDecoration(
-                  isDense: true,
-                  prefixIcon: Icon(Symbols.search, size: 18),
-                  labelText: 'Search branches',
+  Widget build(BuildContext context) => KeyTarget(
+    bindings: [KeyTargetBinding.refresh(_refresh)],
+    child: Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(
+            spacing: 8,
+            children: [
+              SizedBox(
+                width: 300,
+                child: TextField(
+                  controller: _searchController,
+                  onChanged: _onSearchChanged,
+                  decoration: const InputDecoration(
+                    isDense: true,
+                    prefixIcon: Icon(Symbols.search, size: 18),
+                    labelText: 'Search branches',
+                  ),
                 ),
               ),
-            ),
-            Expanded(
-              child: GitLabQuickBranchChips(tab: widget.tab, currentValue: _search, onResolved: _selectFavorite),
-            ),
-            DropdownMenu<BranchSort>(
-              initialSelection: _sort,
-              enableSearch: false,
-              requestFocusOnTap: false,
-              label: const Text('Sort'),
-              dropdownMenuEntries: [
-                for (final sort in BranchSort.values)
-                  DropdownMenuEntry(value: sort, label: sort.label, leadingIcon: Icon(sort.icon, size: 18)),
-              ],
-              onSelected: (value) {
-                if (value == null) return;
-                setState(() => _sort = value);
-              },
-            ),
-            IconButton(
-              tooltip: 'Manage favorite branches',
-              icon: const Icon(Symbols.star, fill: 1),
-              onPressed: () => showDialog(
-                context: context,
-                builder: (context) => GitLabQuickBranchesDialog(tab: widget.tab),
+              Expanded(
+                child: GitLabQuickBranchChips(tab: widget.tab, currentValue: _search, onResolved: _selectFavorite),
               ),
-            ),
-            IconButton(
-              tooltip: 'Refresh',
-              icon: const Icon(Symbols.refresh),
-              onPressed: _refresh,
-            ),
-          ],
+              DropdownMenu<BranchSort>(
+                initialSelection: _sort,
+                enableSearch: false,
+                requestFocusOnTap: false,
+                label: const Text('Sort'),
+                dropdownMenuEntries: [
+                  for (final sort in BranchSort.values) DropdownMenuEntry(value: sort, label: sort.label, leadingIcon: Icon(sort.icon, size: 18)),
+                ],
+                onSelected: (value) {
+                  if (value == null) return;
+                  setState(() => _sort = value);
+                },
+              ),
+              IconButton(
+                tooltip: 'Manage favorite branches',
+                icon: const Icon(Symbols.star, fill: 1),
+                onPressed: () => showDialog(
+                  context: context,
+                  builder: (context) => GitLabQuickBranchesDialog(tab: widget.tab),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Refresh',
+                icon: const Icon(Symbols.refresh),
+                onPressed: _refresh,
+              ),
+            ],
+          ),
         ),
-      ),
-      const Divider(height: 1),
-      Expanded(child: _list()),
-    ],
+        const Divider(height: 1),
+        Expanded(child: _list()),
+      ],
+    ),
   );
 
   Widget _list() => FutureBuilder<({List<Map<String, dynamic>> branches, bool truncated})>(
@@ -330,8 +333,7 @@ class BranchSectionHeaderDelegate extends SliverPersistentHeaderDelegate {
   double get maxExtent => BranchSectionHeader.height;
 
   @override
-  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) =>
-      BranchSectionHeader(label: label, count: count, icon: icon);
+  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) => BranchSectionHeader(label: label, count: count, icon: icon);
 
   @override
   bool shouldRebuild(BranchSectionHeaderDelegate oldDelegate) => oldDelegate.label != label || oldDelegate.count != count || oldDelegate.icon != icon;

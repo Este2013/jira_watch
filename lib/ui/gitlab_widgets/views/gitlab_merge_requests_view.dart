@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:jira_watcher/ui/utils/widgets/key_target.dart';
 import 'package:jira_watcher/models/data_model.dart';
 import 'package:jira_watcher/models/gitlab_tabs_model.dart';
 import 'package:jira_watcher/ui/gitlab_widgets/gitlab_images.dart';
@@ -29,50 +30,53 @@ class _GitLabMergeRequestsViewState extends State<GitLabMergeRequestsView> {
   }
 
   @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        child: Row(
-          spacing: 8,
-          children: [
-            SegmentedButton<String>(
-              style: SegmentedButton.styleFrom(visualDensity: VisualDensity.compact),
-              segments: [
-                for (final state in _states)
-                  ButtonSegment(
-                    value: state,
-                    label: Text(state == 'all' ? 'All' : '${state[0].toUpperCase()}${state.substring(1)}'),
-                  ),
-              ],
-              selected: {_state},
-              multiSelectionEnabled: false,
-              showSelectedIcon: false,
-              onSelectionChanged: (selection) => setState(() {
-                _state = selection.first;
-                _reloadToken++;
-              }),
-            ),
-            const Spacer(),
-            IconButton(
-              tooltip: 'Refresh',
-              icon: const Icon(Symbols.refresh),
-              onPressed: () => setState(() => _reloadToken++),
-            ),
-          ],
+  Widget build(BuildContext context) => KeyTarget(
+    bindings: [KeyTargetBinding.refresh(() => setState(() => _reloadToken++))],
+    child: Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(
+            spacing: 8,
+            children: [
+              SegmentedButton<String>(
+                style: SegmentedButton.styleFrom(visualDensity: VisualDensity.compact),
+                segments: [
+                  for (final state in _states)
+                    ButtonSegment(
+                      value: state,
+                      label: Text(state == 'all' ? 'All' : '${state[0].toUpperCase()}${state.substring(1)}'),
+                    ),
+                ],
+                selected: {_state},
+                multiSelectionEnabled: false,
+                showSelectedIcon: false,
+                onSelectionChanged: (selection) => setState(() {
+                  _state = selection.first;
+                  _reloadToken++;
+                }),
+              ),
+              const Spacer(),
+              IconButton(
+                tooltip: 'Refresh',
+                icon: const Icon(Symbols.refresh),
+                onPressed: () => setState(() => _reloadToken++),
+              ),
+            ],
+          ),
         ),
-      ),
-      const Divider(height: 1),
-      Expanded(
-        child: GitLabPaginatedList(
-          key: ValueKey('mrs|${widget.tab.projectId}|$_state|$_reloadToken'),
-          emptyMessage: 'No ${_state == 'all' ? '' : '$_state '}merge requests.',
-          separated: true,
-          fetchPage: (page) => DataModel().gitlab.mergeRequests(widget.tab.projectId, page: page, state: _state),
-          itemBuilder: (context, mr, _) => _MergeRequestRow(mergeRequest: mr),
+        const Divider(height: 1),
+        Expanded(
+          child: GitLabPaginatedList(
+            key: ValueKey('mrs|${widget.tab.projectId}|$_state|$_reloadToken'),
+            emptyMessage: 'No ${_state == 'all' ? '' : '$_state '}merge requests.',
+            separated: true,
+            fetchPage: (page) => DataModel().gitlab.mergeRequests(widget.tab.projectId, page: page, state: _state),
+            itemBuilder: (context, mr, _) => _MergeRequestRow(mergeRequest: mr),
+          ),
         ),
-      ),
-    ],
+      ],
+    ),
   );
 }
 

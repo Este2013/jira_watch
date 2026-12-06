@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:jira_watcher/ui/utils/widgets/key_target.dart';
 import 'package:jira_watcher/models/data_model.dart';
 import 'package:jira_watcher/models/gitlab_tabs_model.dart';
 import 'package:jira_watcher/ui/gitlab_widgets/gitlab_paginated_list.dart';
@@ -42,49 +43,52 @@ class _GitLabTagsViewState extends State<GitLabTagsView> {
   }
 
   @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        child: Row(
-          spacing: 8,
-          children: [
-            SizedBox(
-              width: 300,
-              child: TextField(
-                controller: _searchController,
-                onChanged: _onSearchChanged,
-                decoration: const InputDecoration(
-                  isDense: true,
-                  prefixIcon: Icon(Symbols.search, size: 18),
-                  labelText: 'Search tags',
+  Widget build(BuildContext context) => KeyTarget(
+    bindings: [KeyTargetBinding.refresh(() => setState(() => _reloadToken++))],
+    child: Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(
+            spacing: 8,
+            children: [
+              SizedBox(
+                width: 300,
+                child: TextField(
+                  controller: _searchController,
+                  onChanged: _onSearchChanged,
+                  decoration: const InputDecoration(
+                    isDense: true,
+                    prefixIcon: Icon(Symbols.search, size: 18),
+                    labelText: 'Search tags',
+                  ),
                 ),
               ),
-            ),
-            const Spacer(),
-            IconButton(
-              tooltip: 'Refresh',
-              icon: const Icon(Symbols.refresh),
-              onPressed: () => setState(() => _reloadToken++),
-            ),
-          ],
-        ),
-      ),
-      const Divider(height: 1),
-      Expanded(
-        child: GitLabPaginatedList(
-          key: ValueKey('tags|${widget.tab.projectId}|$_search|$_reloadToken'),
-          emptyMessage: 'No tags match that search.',
-          separated: true,
-          fetchPage: (page) => DataModel().gitlab.tags(
-            widget.tab.projectId,
-            page: page,
-            search: _search.isEmpty ? null : _search,
+              const Spacer(),
+              IconButton(
+                tooltip: 'Refresh',
+                icon: const Icon(Symbols.refresh),
+                onPressed: () => setState(() => _reloadToken++),
+              ),
+            ],
           ),
-          itemBuilder: (context, tag, _) => _TagRow(tag: tag),
         ),
-      ),
-    ],
+        const Divider(height: 1),
+        Expanded(
+          child: GitLabPaginatedList(
+            key: ValueKey('tags|${widget.tab.projectId}|$_search|$_reloadToken'),
+            emptyMessage: 'No tags match that search.',
+            separated: true,
+            fetchPage: (page) => DataModel().gitlab.tags(
+              widget.tab.projectId,
+              page: page,
+              search: _search.isEmpty ? null : _search,
+            ),
+            itemBuilder: (context, tag, _) => _TagRow(tag: tag),
+          ),
+        ),
+      ],
+    ),
   );
 }
 
@@ -143,8 +147,7 @@ class _TagRow extends StatelessWidget {
                       ),
                   ],
                 ),
-                if (message != null && message.isNotEmpty)
-                  Text(message, maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodySmall),
+                if (message != null && message.isNotEmpty) Text(message, maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodySmall),
                 if (commit != null)
                   Text(
                     '${shortSha(commit['short_id'] as String? ?? commit['id'] as String?)} · ${commit['title']}',

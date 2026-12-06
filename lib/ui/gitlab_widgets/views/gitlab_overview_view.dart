@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
+import 'package:jira_watcher/ui/utils/widgets/key_target.dart';
 import 'package:jira_watcher/models/data_model.dart';
 import 'package:jira_watcher/models/gitlab_tabs_model.dart';
 import 'package:jira_watcher/ui/gitlab_widgets/gitlab_paginated_list.dart';
@@ -38,52 +39,55 @@ class _GitLabOverviewViewState extends State<GitLabOverviewView> with UiLoggy {
   });
 
   @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        child: Row(
-          children: [
-            Text(
-              widget.tab.pathWithNamespace,
-              style: Theme.of(context).textTheme.bodyMedium!.copyWith(color: Theme.of(context).hintColor),
-            ),
-            const Spacer(),
-            IconButton(
-              tooltip: 'Refresh',
-              icon: const Icon(Symbols.refresh),
-              onPressed: _refresh,
-            ),
-          ],
+  Widget build(BuildContext context) => KeyTarget(
+    bindings: [KeyTargetBinding.refresh(_refresh)],
+    child: Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(
+            children: [
+              Text(
+                widget.tab.pathWithNamespace,
+                style: Theme.of(context).textTheme.bodyMedium!.copyWith(color: Theme.of(context).hintColor),
+              ),
+              const Spacer(),
+              IconButton(
+                tooltip: 'Refresh',
+                icon: const Icon(Symbols.refresh),
+                onPressed: _refresh,
+              ),
+            ],
+          ),
         ),
-      ),
-      const Divider(height: 1),
-      Expanded(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final readme = _readmePane();
-            final commits = _commitsPane();
-            if (constraints.maxWidth < _twoPaneBreakpoint) {
-              return ListView(
+        const Divider(height: 1),
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final readme = _readmePane();
+              final commits = _commitsPane();
+              if (constraints.maxWidth < _twoPaneBreakpoint) {
+                return ListView(
+                  children: [
+                    readme,
+                    const Divider(),
+                    SizedBox(height: 420, child: commits),
+                  ],
+                );
+              }
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  readme,
-                  const Divider(),
-                  SizedBox(height: 420, child: commits),
+                  Expanded(flex: 3, child: SingleChildScrollView(child: readme)),
+                  const VerticalDivider(width: 1),
+                  Expanded(flex: 2, child: commits),
                 ],
               );
-            }
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(flex: 3, child: SingleChildScrollView(child: readme)),
-                const VerticalDivider(width: 1),
-                Expanded(flex: 2, child: commits),
-              ],
-            );
-          },
+            },
+          ),
         ),
-      ),
-    ],
+      ],
+    ),
   );
 
   Widget _readmePane() => FutureBuilder<(String, String)?>(

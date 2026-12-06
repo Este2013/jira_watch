@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
+import 'package:jira_watcher/ui/utils/widgets/key_target.dart';
 import 'package:jira_watcher/dao/gitlab_dao.dart';
 import 'package:jira_watcher/dao/gitlab_download_service.dart';
 import 'package:jira_watcher/models/data_model.dart';
@@ -80,67 +81,70 @@ class _GitLabPipelinesViewState extends State<GitLabPipelinesView> {
   });
 
   @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        child: Row(
-          spacing: 8,
-          children: [
-            GitLabRefField(
-              projectId: widget.tab.projectId,
-              controller: _refController,
-              onSubmitted: _selectRef,
-            ),
-            Expanded(
-              child: GitLabQuickBranchChips(tab: widget.tab, currentValue: _ref, onResolved: _selectRef),
-            ),
-            DropdownMenu<String?>(
-              initialSelection: _status,
-              enableSearch: false,
-              requestFocusOnTap: false,
-              label: const Text('Status'),
-              dropdownMenuEntries: [
-                for (final status in _statusOptions)
-                  DropdownMenuEntry(
-                    value: status,
-                    label: status == null ? 'Any status' : GitLabStatus.from(status).label,
-                    leadingIcon: status == null ? null : Icon(GitLabStatus.from(status).icon, size: 18, color: GitLabStatus.from(status).color),
-                  ),
-              ],
-              onSelected: (value) => setState(() {
-                _status = value;
-                _reloadToken++;
-              }),
-            ),
-            IconButton(
-              tooltip: 'Refresh',
-              icon: const Icon(Symbols.refresh),
-              onPressed: () => setState(() => _reloadToken++),
-            ),
-          ],
-        ),
-      ),
-      const Divider(height: 1),
-      Expanded(
-        child: GitLabPaginatedList(
-          key: ValueKey('pipelines|${widget.tab.projectId}|$_status|$_ref|$_reloadToken'),
-          emptyMessage: 'No pipelines match these filters.',
-          separated: true,
-          fetchPage: (page) => DataModel().gitlab.pipelines(
-            widget.tab.projectId,
-            page: page,
-            status: _status,
-            ref: _ref.isEmpty ? null : _ref,
-          ),
-          itemBuilder: (context, pipeline, _) => _PipelineRow(
-            key: ValueKey(pipeline['id']),
-            tab: widget.tab,
-            pipeline: pipeline,
+  Widget build(BuildContext context) => KeyTarget(
+    bindings: [KeyTargetBinding.refresh(() => setState(() => _reloadToken++))],
+    child: Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(
+            spacing: 8,
+            children: [
+              GitLabRefField(
+                projectId: widget.tab.projectId,
+                controller: _refController,
+                onSubmitted: _selectRef,
+              ),
+              Expanded(
+                child: GitLabQuickBranchChips(tab: widget.tab, currentValue: _ref, onResolved: _selectRef),
+              ),
+              DropdownMenu<String?>(
+                initialSelection: _status,
+                enableSearch: false,
+                requestFocusOnTap: false,
+                label: const Text('Status'),
+                dropdownMenuEntries: [
+                  for (final status in _statusOptions)
+                    DropdownMenuEntry(
+                      value: status,
+                      label: status == null ? 'Any status' : GitLabStatus.from(status).label,
+                      leadingIcon: status == null ? null : Icon(GitLabStatus.from(status).icon, size: 18, color: GitLabStatus.from(status).color),
+                    ),
+                ],
+                onSelected: (value) => setState(() {
+                  _status = value;
+                  _reloadToken++;
+                }),
+              ),
+              IconButton(
+                tooltip: 'Refresh',
+                icon: const Icon(Symbols.refresh),
+                onPressed: () => setState(() => _reloadToken++),
+              ),
+            ],
           ),
         ),
-      ),
-    ],
+        const Divider(height: 1),
+        Expanded(
+          child: GitLabPaginatedList(
+            key: ValueKey('pipelines|${widget.tab.projectId}|$_status|$_ref|$_reloadToken'),
+            emptyMessage: 'No pipelines match these filters.',
+            separated: true,
+            fetchPage: (page) => DataModel().gitlab.pipelines(
+              widget.tab.projectId,
+              page: page,
+              status: _status,
+              ref: _ref.isEmpty ? null : _ref,
+            ),
+            itemBuilder: (context, pipeline, _) => _PipelineRow(
+              key: ValueKey(pipeline['id']),
+              tab: widget.tab,
+              pipeline: pipeline,
+            ),
+          ),
+        ),
+      ],
+    ),
   );
 }
 
@@ -560,11 +564,7 @@ Future<void> runQuickDownload(
 /// so every file underneath is fetched into a directory the user chooses.
 Future<void> _downloadMatchedFolder(BuildContext context, GitLabProjectTab tab, GitLabQuickDownloadMatch match) async {
   final entries = await DataModel().gitlab.artifactTreeAll(tab.projectId, match.jobId, path: match.cleanPath);
-  final files = entries
-      .where((e) => !gitlabArtifactIsDirectory(e))
-      .map(gitlabArtifactPathOf)
-      .where((path) => path.isNotEmpty)
-      .toList();
+  final files = entries.where((e) => !gitlabArtifactIsDirectory(e)).map(gitlabArtifactPathOf).where((path) => path.isNotEmpty).toList();
 
   if (!context.mounted) return;
 
@@ -744,9 +744,7 @@ class _PipelineDownloadsButtonState extends State<_PipelineDownloadsButton> {
     setState(() => _busy = false);
     if (jobs == null) return;
 
-    final withArtifacts = jobs
-        .where((j) => (j['artifacts'] as List?)?.any((a) => (a as Map)['file_type'] == 'archive') ?? false)
-        .toList();
+    final withArtifacts = jobs.where((j) => (j['artifacts'] as List?)?.any((a) => (a as Map)['file_type'] == 'archive') ?? false).toList();
 
     final box = context.findRenderObject() as RenderBox?;
     if (box == null) return;
@@ -845,9 +843,7 @@ class _PipelineDownloadsButtonState extends State<_PipelineDownloadsButton> {
   Widget build(BuildContext context) => IconButton(
     tooltip: 'Download artifacts',
     visualDensity: VisualDensity.compact,
-    icon: _busy
-        ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
-        : const Icon(Symbols.download),
+    icon: _busy ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Symbols.download),
     onPressed: _busy ? null : _open,
   );
 }

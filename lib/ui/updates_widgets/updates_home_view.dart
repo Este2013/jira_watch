@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_context_menu/flutter_context_menu.dart';
+import 'package:jira_watcher/ui/utils/widgets/key_target.dart';
 import 'package:jira_watcher/models/data_model.dart';
 import 'package:jira_watcher/models/to_do_tasks_models.dart';
 import 'package:jira_watcher/models/work_item_tabs_model.dart';
@@ -144,7 +145,13 @@ class _UpdatesPageState extends State<UpdatesPage> {
     });
   }
 
+  /// Bumped by every reset, so a page still in flight from before one — a
+  /// refresh pressed while the list was loading — is dropped instead of
+  /// appended to the new list.
+  int _fetchGeneration = 0;
+
   Future _resetAndFetchFirstPage() {
+    _fetchGeneration++;
     pageShown = 0;
     hasMore = true;
     isLoading = false;
@@ -161,6 +168,7 @@ class _UpdatesPageState extends State<UpdatesPage> {
     if (isLoading || !hasMore) return Future.value();
 
     setState(() => isLoading = true);
+    final generation = _fetchGeneration;
 
     return futurePage =
         DataModel().fetchLastUpdatedWorkItemsByPage(
@@ -173,6 +181,7 @@ class _UpdatesPageState extends State<UpdatesPage> {
             nextPageToken: nextPageToken,
           )
           ..then((value) {
+            if (!mounted || generation != _fetchGeneration) return;
             final items = value.$1.toList();
             final isLastPage = value.$2;
 
@@ -189,6 +198,7 @@ class _UpdatesPageState extends State<UpdatesPage> {
               isLoading = false;
             });
           }).catchError((e, st) {
+            if (!mounted || generation != _fetchGeneration) return;
             setState(() => isLoading = false);
             // (Optional) surface the error if you wish
             debugPrint('Paging error: $e\n$st');
@@ -344,158 +354,165 @@ class _UpdatesPageState extends State<UpdatesPage> {
           child: Row(
             children: [
               Expanded(
-                child: Column(
-                  children: [
-                    // filters (cached instance — not rebuilt by list interactions)
-                    _filterBar,
-                    // list
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                        child: Stack(
-                          key: _listStackKey,
-                          children: [
-                            EdgeOverscrollListener(
-                              childScrollCtrl: scrollController,
-                              onOverscrollAtBottom: () {
-                                if (!isLoading && hasMore) {
-                                  // If user overscrolls past the bottom, kick off next page too
-                                  startFetchingNewPage();
-                                }
-                              },
-                              onOverscrollAtTop: null,
-                              child: NotificationListener<OverscrollNotification>(
-                                // keep your overscroll prints if you like
-                                onNotification: (overscroll) {
-                                  if (overscroll.overscroll > 0 && !isLoading && hasMore) {
+                child: KeyTarget(
+                  // F5 here reloads the list; F5 anywhere else on the page
+                  // goes to the issue open beside it.
+                  bindings: [
+                    KeyTargetBinding.refresh(_resetAndFetchFirstPage),
+                  ],
+                  child: Column(
+                    children: [
+                      // filters (cached instance — not rebuilt by list interactions)
+                      _filterBar,
+                      // list
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                          child: Stack(
+                            key: _listStackKey,
+                            children: [
+                              EdgeOverscrollListener(
+                                childScrollCtrl: scrollController,
+                                onOverscrollAtBottom: () {
+                                  if (!isLoading && hasMore) {
                                     // If user overscrolls past the bottom, kick off next page too
                                     startFetchingNewPage();
                                   }
-                                  return false;
                                 },
-                                child: FutureBuilder(
-                                  future: DataModel().workItemMarkedAsReadTime(),
-                                  builder: (_, _) {
-                                    return ListView.builder(
-                                      controller: scrollController,
-                                      itemCount: allLoadedWorkItems.length + (isLoading || hasMore ? 1 : 0), // +1 for footer
-                                      itemBuilder: (context, index) {
-                                        if (index < allLoadedWorkItems.length) {
-                                          final t = allLoadedWorkItems[index];
-                                          final isMultiSelected = t.key != null && multiSelectedKeys.contains(t.key);
-                                          final prevSelected = _isOutlinedAt(index - 1);
-                                          final nextSelected = _isOutlinedAt(index + 1);
-                                          final item = JiraWorkItemPreviewItem(
-                                            key: Key(t.key ?? ''),
-                                            workItem: t,
-                                            index: index,
-                                            updateView: selectWorkItem,
-                                            isSelected: selectedWorkItem != null && selectedWorkItem?.key == t.key,
-                                            isMultiSelected: isMultiSelected,
-                                            groupTop: !prevSelected,
-                                            groupBottom: !nextSelected,
-                                            onToggleMultiSelect: _toggleMultiSelect,
-                                            onRangeMultiSelect: _rangeMultiSelect,
-                                            changedSize: loadMoreIfNoScrollPossible,
-                                          );
-                                          // Track hover so the single floating badge can follow the
-                                          // pointer. KeyedSubtree gives a stable key to measure the item's
-                                          // position within the list Stack.
-                                          final measureKey = t.key == null ? null : _itemKeys.putIfAbsent(t.key!, () => GlobalKey());
-                                          return MouseRegion(
-                                            onEnter: (_) => _onItemHover(t.key, true),
-                                            onExit: (_) => _onItemHover(t.key, false),
-                                            child: measureKey == null ? item : KeyedSubtree(key: measureKey, child: item),
-                                          );
-                                        }
-
-                                        // Footer row: show a loader while fetching; when finished and !hasMore, show a subtle end cap.
-                                        return Padding(
-                                          padding: const EdgeInsets.symmetric(vertical: 16.0),
-                                          child: Center(
-                                            child: isLoading
-                                                ? const SizedBox(
-                                                    height: 24,
-                                                    width: 24,
-                                                    child: CircularProgressIndicator(strokeWidth: 2),
-                                                  )
-                                                : FilledButton(
-                                                    onPressed: () => startFetchingNewPage().whenComplete(
-                                                      () => SchedulerBinding.instance.addPostFrameCallback((timeStamp) {
-                                                        loadMoreIfNoScrollPossible;
-                                                      }),
-                                                    ),
-                                                    child: Text('Load more'),
-                                                  ),
-                                          ),
-                                        );
-                                      },
-                                    );
+                                onOverscrollAtTop: null,
+                                child: NotificationListener<OverscrollNotification>(
+                                  // keep your overscroll prints if you like
+                                  onNotification: (overscroll) {
+                                    if (overscroll.overscroll > 0 && !isLoading && hasMore) {
+                                      // If user overscrolls past the bottom, kick off next page too
+                                      startFetchingNewPage();
+                                    }
+                                    return false;
                                   },
-                                ),
-                              ),
-                            ),
-                            if (multiSelectedKeys.length >= 2)
-                              Positioned(
-                                right: 16,
-                                bottom: 16,
-                                child: SelectionFabMenu(
-                                  count: multiSelectedKeys.length,
-                                  allRead: _allSelectedRead,
-                                  onMarkAllRead: () => _markAllAsRead(read: true),
-                                  onMarkAllUnread: () => _markAllAsRead(read: false),
-                                  onKeepForLater: _keepAllForLater,
-                                  onAddToTask: _addAllToTask,
-                                  onOpenAll: _openAllInBrowser,
-                                  onClear: clearMultiSelection,
-                                ),
-                              ),
-                            // A single badge that follows the hovered selected item:
-                            // it slides (AnimatedPositioned) between items and fades
-                            // (AnimatedOpacity) in/out.
-                            AnimatedPositioned(
-                              // Snap into place when re-appearing from fully hidden,
-                              // but slide while it stays continuously visible.
-                              duration: _badgeFullyHidden ? Duration.zero : Durations.medium2,
-                              curve: Curves.easeOutCubic,
-                              right: 8,
+                                  child: FutureBuilder(
+                                    future: DataModel().workItemMarkedAsReadTime(),
+                                    builder: (_, _) {
+                                      return ListView.builder(
+                                        controller: scrollController,
+                                        itemCount: allLoadedWorkItems.length + (isLoading || hasMore ? 1 : 0), // +1 for footer
+                                        itemBuilder: (context, index) {
+                                          if (index < allLoadedWorkItems.length) {
+                                            final t = allLoadedWorkItems[index];
+                                            final isMultiSelected = t.key != null && multiSelectedKeys.contains(t.key);
+                                            final prevSelected = _isOutlinedAt(index - 1);
+                                            final nextSelected = _isOutlinedAt(index + 1);
+                                            final item = JiraWorkItemPreviewItem(
+                                              key: Key(t.key ?? ''),
+                                              workItem: t,
+                                              index: index,
+                                              updateView: selectWorkItem,
+                                              isSelected: selectedWorkItem != null && selectedWorkItem?.key == t.key,
+                                              isMultiSelected: isMultiSelected,
+                                              groupTop: !prevSelected,
+                                              groupBottom: !nextSelected,
+                                              onToggleMultiSelect: _toggleMultiSelect,
+                                              onRangeMultiSelect: _rangeMultiSelect,
+                                              changedSize: loadMoreIfNoScrollPossible,
+                                            );
+                                            // Track hover so the single floating badge can follow the
+                                            // pointer. KeyedSubtree gives a stable key to measure the item's
+                                            // position within the list Stack.
+                                            final measureKey = t.key == null ? null : _itemKeys.putIfAbsent(t.key!, () => GlobalKey());
+                                            return MouseRegion(
+                                              onEnter: (_) => _onItemHover(t.key, true),
+                                              onExit: (_) => _onItemHover(t.key, false),
+                                              child: measureKey == null ? item : KeyedSubtree(key: measureKey, child: item),
+                                            );
+                                          }
 
-                              top: 4 + _hoverBadgeCenterY - _badgeHeight / 2,
-                              // IgnorePointer wraps the MouseRegion too, so once the
-                              // badge is hidden its hover region no longer lingers and
-                              // blocks hovering the right side of items.
-                              child: IgnorePointer(
-                                ignoring: !_badgeVisible,
-                                child: MouseRegion(
-                                  onEnter: (_) => setState(() => _badgeHovered = true),
-                                  onExit: (_) => setState(() => _badgeHovered = false),
-                                  child: AnimatedOpacity(
-                                    duration: Durations.short3,
-                                    opacity: _badgeVisible ? 1 : 0,
-                                    // When the fade settles, record whether we're now fully
-                                    // hidden so the next appearance snaps instead of travels.
-                                    onEnd: () {
-                                      if (mounted) setState(() => _badgeFullyHidden = !_badgeVisible);
+                                          // Footer row: show a loader while fetching; when finished and !hasMore, show a subtle end cap.
+                                          return Padding(
+                                            padding: const EdgeInsets.symmetric(vertical: 16.0),
+                                            child: Center(
+                                              child: isLoading
+                                                  ? const SizedBox(
+                                                      height: 24,
+                                                      width: 24,
+                                                      child: CircularProgressIndicator(strokeWidth: 2),
+                                                    )
+                                                  : FilledButton(
+                                                      onPressed: () => startFetchingNewPage().whenComplete(
+                                                        () => SchedulerBinding.instance.addPostFrameCallback((timeStamp) {
+                                                          loadMoreIfNoScrollPossible;
+                                                        }),
+                                                      ),
+                                                      child: Text('Load more'),
+                                                    ),
+                                            ),
+                                          );
+                                        },
+                                      );
                                     },
-                                    child: SelectionGroupBadge(
-                                      color: Theme.of(context).colorScheme.onSurface,
-                                      allRead: _allSelectedRead,
-                                      onMarkAllRead: () => _markAllAsRead(read: true),
-                                      onMarkAllUnread: () => _markAllAsRead(read: false),
-                                      onKeepForLater: _keepAllForLater,
-                                      onAddToTask: _addAllToTask,
-                                      onOpenAll: _openAllInBrowser,
-                                      onClear: clearMultiSelection,
+                                  ),
+                                ),
+                              ),
+                              if (multiSelectedKeys.length >= 2)
+                                Positioned(
+                                  right: 16,
+                                  bottom: 16,
+                                  child: SelectionFabMenu(
+                                    count: multiSelectedKeys.length,
+                                    allRead: _allSelectedRead,
+                                    onMarkAllRead: () => _markAllAsRead(read: true),
+                                    onMarkAllUnread: () => _markAllAsRead(read: false),
+                                    onKeepForLater: _keepAllForLater,
+                                    onAddToTask: _addAllToTask,
+                                    onOpenAll: _openAllInBrowser,
+                                    onClear: clearMultiSelection,
+                                  ),
+                                ),
+                              // A single badge that follows the hovered selected item:
+                              // it slides (AnimatedPositioned) between items and fades
+                              // (AnimatedOpacity) in/out.
+                              AnimatedPositioned(
+                                // Snap into place when re-appearing from fully hidden,
+                                // but slide while it stays continuously visible.
+                                duration: _badgeFullyHidden ? Duration.zero : Durations.medium2,
+                                curve: Curves.easeOutCubic,
+                                right: 8,
+
+                                top: 4 + _hoverBadgeCenterY - _badgeHeight / 2,
+                                // IgnorePointer wraps the MouseRegion too, so once the
+                                // badge is hidden its hover region no longer lingers and
+                                // blocks hovering the right side of items.
+                                child: IgnorePointer(
+                                  ignoring: !_badgeVisible,
+                                  child: MouseRegion(
+                                    onEnter: (_) => setState(() => _badgeHovered = true),
+                                    onExit: (_) => setState(() => _badgeHovered = false),
+                                    child: AnimatedOpacity(
+                                      duration: Durations.short3,
+                                      opacity: _badgeVisible ? 1 : 0,
+                                      // When the fade settles, record whether we're now fully
+                                      // hidden so the next appearance snaps instead of travels.
+                                      onEnd: () {
+                                        if (mounted) setState(() => _badgeFullyHidden = !_badgeVisible);
+                                      },
+                                      child: SelectionGroupBadge(
+                                        color: Theme.of(context).colorScheme.onSurface,
+                                        allRead: _allSelectedRead,
+                                        onMarkAllRead: () => _markAllAsRead(read: true),
+                                        onMarkAllUnread: () => _markAllAsRead(read: false),
+                                        onKeepForLater: _keepAllForLater,
+                                        onAddToTask: _addAllToTask,
+                                        onOpenAll: _openAllInBrowser,
+                                        onClear: clearMultiSelection,
+                                      ),
                                     ),
                                   ),
                                 ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
               if (minSizeForLargeView < constraints.maxWidth) VerticalDivider(),

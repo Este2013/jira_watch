@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:jira_watcher/ui/utils/widgets/key_target.dart';
 import 'package:jira_watcher/models/dashboards_model.dart';
 import 'package:jira_watcher/models/data_model.dart';
 import 'package:jira_watcher/models/updates_filters.dart';
@@ -98,13 +99,24 @@ class _JqlBoardViewState extends State<JqlBoardView> {
     await _fetchPage(seq);
   }
 
+  /// Asks for the first page again, keeping the list as it is — and the work
+  /// item picked from it open — until the new one arrives.
+  Future<void> _refresh() async {
+    final seq = ++_requestSeq;
+    setState(() {
+      _isLoading = true;
+      _nextPageToken = null;
+    });
+    await _fetchPage(seq, replace: true);
+  }
+
   Future<void> _loadMore() async {
     if (_isLoading || !_hasMore) return;
     setState(() => _isLoading = true);
     await _fetchPage(_requestSeq);
   }
 
-  Future<void> _fetchPage(int seq) async {
+  Future<void> _fetchPage(int seq, {bool replace = false}) async {
     final where = _query.clauses.join(' AND ');
     final data = await DataModel().jiraApi.jqlSearch(
       where.isEmpty ? 'ORDER BY updated DESC' : '$where ORDER BY updated DESC',
@@ -115,42 +127,50 @@ class _JqlBoardViewState extends State<JqlBoardView> {
     if (!mounted || seq != _requestSeq) return;
     setState(() {
       _isLoading = false;
-      _items = [..._items, ...(data?['issues'] as List? ?? const [])];
+      _items = [if (!replace) ..._items, ...(data?['issues'] as List? ?? const [])];
       _hasMore = data?['isLast'] != true;
       _nextPageToken = data?['nextPageToken'] as String?;
     });
   }
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        PropertyFilterRow(
-          query: _query,
-          onQueryChanged: _onQueryChanged,
-          searchField: TextField(
-            controller: _controller,
-            onChanged: _onTextChanged,
-            decoration: const InputDecoration(
-              isDense: true,
-              border: OutlineInputBorder(),
-              prefixIcon: Icon(Symbols.search),
-              hintText: 'Search this board by text',
+  Widget build(BuildContext context) => KeyTarget(
+    bindings: [
+      KeyTargetBinding.refresh(_refresh),
+    ],
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          PropertyFilterRow(
+            query: _query,
+            onQueryChanged: _onQueryChanged,
+            searchField: TextField(
+              controller: _controller,
+              onChanged: _onTextChanged,
+              decoration: const InputDecoration(
+                isDense: true,
+                border: OutlineInputBorder(),
+                prefixIcon: Icon(Symbols.search),
+                hintText: 'Search this board by text',
+              ),
             ),
           ),
-        ),
-        const SizedBox(height: 8),
-        const Divider(height: 1),
-        Expanded(child: _results(context)),
-      ],
+          const SizedBox(height: 8),
+          const Divider(height: 1),
+          Expanded(child: _results(context)),
+        ],
+      ),
     ),
   );
 
   Widget _results(BuildContext context) {
     if (_isLoading && _items.isEmpty) return const Center(child: CircularProgressIndicator());
-    if (_items.isEmpty) return Center(child: Text('Nothing matches', style: TextStyle(color: Theme.of(context).hintColor)));
+    if (_items.isEmpty)
+      return Center(
+        child: Text('Nothing matches', style: TextStyle(color: Theme.of(context).hintColor)),
+      );
 
     return WorkItemListPreview(
       availableKeys: [for (final item in _items) item['key'] as String],
@@ -176,9 +196,7 @@ class _JqlBoardViewState extends State<JqlBoardView> {
                 Center(
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: _isLoading
-                        ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                        : TextButton(onPressed: _loadMore, child: const Text('Load more')),
+                    child: _isLoading ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2)) : TextButton(onPressed: _loadMore, child: const Text('Load more')),
                   ),
                 ),
             ],

@@ -4,9 +4,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jira_watcher/models/jira_field_editing.dart';
 import 'package:jira_watcher/ui/updates_widgets/updates_view_single_work_item/field_editing/editable_field.dart';
-import 'package:jira_watcher/ui/updates_widgets/updates_view_single_work_item/field_editing/f2_edit_shortcut.dart';
 import 'package:jira_watcher/ui/updates_widgets/updates_view_single_work_item/field_editing/rich_text_drafts.dart';
 import 'package:jira_watcher/ui/updates_widgets/updates_view_single_work_item/field_editing/work_item_edit_scope.dart';
+import 'package:jira_watcher/ui/utils/widgets/key_target.dart';
 
 // A function, not a shared future: one created out here belongs to the root
 // zone, and its callbacks never run inside a test's fake-async zone.
@@ -23,8 +23,9 @@ Widget issueTitle(String summary, {EditableFieldOpener? opener, Future<Map<Strin
     editMeta: editMeta ?? summaryMeta(),
     onSaved: () {},
     drafts: RichTextDrafts(),
-    child: F2EditShortcut(
-      opener: opener,
+    child: KeyTarget(
+      preferred: true,
+      bindings: [KeyTargetBinding(LogicalKeyboardKey.f2, opener.open)],
       child: Padding(
         padding: const EdgeInsets.all(20),
         child: EditableField(
