@@ -336,30 +336,51 @@ class _DragDivider extends StatelessWidget {
 /// The alt-click preview: an article on its own, with no space around it.
 Future<void> showConfluenceArticleDialog(BuildContext context, String pageId) => showDialog(
   context: context,
-  builder: (context) => Dialog(
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 900, maxHeight: 720),
-      child: Column(
-        children: [
-          Expanded(
-            child: ConfluenceArticleView(
-              pageId: pageId,
-              compact: true,
-              // A link inside a preview opens another preview rather than
-              // reaching back into a tab the reader cannot see behind it.
-              onOpenLink: (id, _) => showConfluenceArticleDialog(context, id),
+  builder: (context) => _ConfluenceArticleDialog(pageId: pageId),
+);
+
+class _ConfluenceArticleDialog extends StatefulWidget {
+  const _ConfluenceArticleDialog({required this.pageId});
+
+  final String pageId;
+
+  @override
+  State<_ConfluenceArticleDialog> createState() => _ConfluenceArticleDialogState();
+}
+
+class _ConfluenceArticleDialogState extends State<_ConfluenceArticleDialog> {
+  /// Bumped by F5, which rebuilds the article from scratch, as in a tab.
+  int _reloadToken = 0;
+
+  @override
+  Widget build(BuildContext context) => KeyTarget(
+    bindings: [KeyTargetBinding.refresh(() => setState(() => _reloadToken++))],
+    child: Dialog(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 900, maxHeight: 720),
+        child: Column(
+          children: [
+            Expanded(
+              child: ConfluenceArticleView(
+                key: ValueKey(_reloadToken),
+                pageId: widget.pageId,
+                compact: true,
+                // A link inside a preview opens another preview rather than
+                // reaching back into a tab the reader cannot see behind it.
+                onOpenLink: (id, _) => showConfluenceArticleDialog(context, id),
+              ),
             ),
-          ),
-          const Divider(height: 1),
-          Padding(
-            padding: const EdgeInsets.all(8),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [TextButton(onPressed: Navigator.of(context).pop, child: const Text('Close'))],
+            const Divider(height: 1),
+            Padding(
+              padding: const EdgeInsets.all(8),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [TextButton(onPressed: Navigator.of(context).pop, child: const Text('Close'))],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     ),
-  ),
-);
+  );
+}
