@@ -1,4 +1,11 @@
 {
+    "1.11.0": {
+        "changelog": "✨ Features:\n ᛫ Edit work items from the app\n     ᛫ Fields and custom fields: hover one and click its pencil. For the summary, double-click the title or press F2\n     ᛫ Click the status to move the work item along its workflow\n     ᛫ Write, edit and delete comments\n     ᛫ Edit the description and other rich-text fields, with a warning if someone else changed it in the meantime\n     ᛫ Rich-text editor: type \"/\" to insert blocks, \"@\" to mention someone, \":\" for emoji. Panels, expands and tables can be edited\n     ᛫ Start or stop watching from the watchers list\n ᛫ F5 refreshes the open work item, or the list if that's what you last clicked. Works in Updates, Work items, Confluence and GitLab\n ᛫ \"Refresh\" in a work item's \"⋯\" menu\n\n🪲 Bug fixes\n ᛫ Updates: refreshing while the list was still loading could add old results to the new list",
+        "x64": "v1.11.0/Binaries (x64).zip",
+        "x64Url": "https://github.com/Este2013/jira_watch/releases/download/v1.11.0/jira_watch-1.11.0-windows-x64.zip",
+        "x64Sha256": "15659f9fac79403ffa2f565b6b24444a478aa68e8b339f5b05e4ed48625c53db",
+        "x64Size": 39066519
+    },
     "1.10.1": {
         "changelog": "🪲 Bug fixes\n ᛫ Confluence: clicking an article in a freshly opened space's page tree could throw an error and do nothing — now opens as expected",
         "x64": "v1.10.1/Binaries (x64).zip",
