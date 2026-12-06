@@ -10,6 +10,30 @@ library;
 /// Newest first. The order drives both the changelog dialog's paging and the version picker.
 final List<(String, List<ChangeLogSection>)> appChangeLog = [
   (
+    '1.11.0',
+    [
+      ChangeLogSection.features([
+        ChangeLogItem(
+          'Edit work items from the app',
+          subItems: [
+            ChangeLogItem('Fields and custom fields: hover one and click its pencil. For the summary, double-click the title or press F2'),
+            ChangeLogItem('Click the status to move the work item along its workflow'),
+            ChangeLogItem('Write, edit and delete comments'),
+            ChangeLogItem('Edit the description and other rich-text fields, with a warning if someone else changed it in the meantime'),
+            ChangeLogItem('Rich-text editor: type "/" to insert blocks, "@" to mention someone, ":" for emoji. Panels, expands and tables can be edited'),
+            ChangeLogItem('Start or stop watching from the watchers list'),
+          ],
+        ),
+        ChangeLogItem("F5 refreshes the open work item, or the list if that's what you last clicked. Works in Updates, Work items, Confluence and GitLab"),
+        ChangeLogItem('"Refresh" in a work item\'s "⋯" menu'),
+      ]),
+      ChangeLogSection.bugFixes([
+        ChangeLogItem('Updates: refreshing while the list was still loading could add old results to the new list'),
+      ]),
+    ],
+  ),
+
+  (
     '1.10.1',
     [
       ChangeLogSection.bugFixes([
